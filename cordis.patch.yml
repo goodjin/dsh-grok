@@ -29,3 +29,10 @@
           - id: grok-4.5
             name: "Grok 4.5"
             contextWindow: 256000
+
+    # Grok 宿主路由：会话状态、模型清单与登录（设备码）。
+    - id: grok-routes
+      name: '@goodjin2/dsh-grok/grok-routes'
+      inject:
+        - webServer
+        - connection

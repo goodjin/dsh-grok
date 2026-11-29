@@ -1,0 +1,50 @@
+/**
+ * Grok 浏览器侧的 locale 词典。
+ *
+ * 命名空间 `acpGrokClient`，只装 Grok 账号段与模型勾选用到的词条。
+ */
+
+export type ClientLocaleKey =
+  | 'grok.section.label'
+  | 'grok.account.signedIn' | 'grok.account.signedOut'
+  | 'modelChecklist.title' | 'modelChecklist.search'
+  | 'modelChecklist.summary' | 'modelChecklist.restore'
+  | 'modelChecklist.empty'
+
+export const NAMESPACE = 'acpGrokClient'
+
+export const zh: Record<ClientLocaleKey, string> = {
+  'grok.section.label': 'Grok 账号',
+  'grok.account.signedIn': '已登录 Grok',
+  'grok.account.signedOut': '未登录 Grok',
+  'modelChecklist.title': '模型',
+  'modelChecklist.search': '搜模型名或 id',
+  'modelChecklist.summary': '共 {total} 个模型，勾上的 {selected} 个会出现在模型选择器里。',
+  'modelChecklist.restore': '恢复默认',
+  'modelChecklist.empty': '没有匹配上的模型。',
+}
+
+export const en: Record<ClientLocaleKey, string> = {
+  'grok.section.label': 'Grok account',
+  'grok.account.signedIn': 'Signed in to Grok',
+  'grok.account.signedOut': 'Not signed in to Grok',
+  'modelChecklist.title': 'Models',
+  'modelChecklist.search': 'Search by name or id',
+  'modelChecklist.summary': '{total} models available; {selected} selected show up in the model picker.',
+  'modelChecklist.restore': 'Restore defaults',
+  'modelChecklist.empty': 'No model matches.',
+}
+
+type Params = Readonly<Record<string, string | number>>
+
+export type RuntimeT = (key: string, params?: Params) => string
+
+function interpolate(template: string, params?: Params): string {
+  if (params === undefined) return template
+  return template.replace(/\{(\w+)\}/g, (_, key) => String(params[key] ?? `{${key}}`))
+}
+
+export const fallbackT: RuntimeT = (key, params) => {
+  const k = key as ClientLocaleKey
+  return interpolate(zh[k] ?? key, params)
+}
