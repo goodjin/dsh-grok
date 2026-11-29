@@ -17,6 +17,7 @@ import type { SlotCore, SlotMap } from '@deepseek-ai/dsh-client-ui-slots'
 import { useState, useEffect, useCallback } from 'react'
 
 import { NAMESPACE, fallbackT, zh, en } from './locales.ts'
+import { registerQuotaDock } from './quota-pill.tsx'
 
 export const name = '@goodjin2/dsh-grok'
 
@@ -405,6 +406,11 @@ export function apply(ctx: unknown, _config: unknown, log?: Log): () => void {
     safeRegister('grok account section', () => {
       const slots = (ctx as { slots: unknown }).slots
       registerGrokAccountSection(slots as never, () => t('grok.section.label'), t)
+    }, say)
+
+    // Grok 额度胶囊（会话 composer dock）
+    safeRegister('grok quota dock', () => {
+      registerQuotaDock(ctx as Parameters<typeof registerQuotaDock>[0])
     }, say)
   } catch (error) { try { say(`client activation degraded: ${String(error)}`) } catch {} }
   return () => {}

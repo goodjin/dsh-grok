@@ -13,8 +13,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { loadCredential } from './grok/auth.ts'
 import { loadCatalog } from './grok/catalog.ts'
 import { startDeviceLogin } from './grok/login.ts'
-import { clearCurrentSelection as resetSelection, currentSelection, saveSelection } from './grok/selection.ts'
+import { currentSelection, clearCurrentSelection as resetSelection, saveSelection } from './grok/selection.ts'
 import { refreshGrokModels } from './grok/grok-model.ts'
+import { readQuota } from './grok/quota.ts'
 
 export const name = 'acp-grok-global-routes'
 export const inject = ['webServer', 'connection']
@@ -133,6 +134,19 @@ export function apply(ctx: RouteContext): void {
         } catch (err) {
           send(res, { ok: false, error: err instanceof Error ? err.message : String(err) })
         }
+      },
+    })
+
+    // GET /acp-grok-global/quota — 额度快照
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/acp-grok-global/quota',
+      async handler(req, res) {
+        const admission = ctx.connection.admit(req)
+        if ('rejection' in admission) { res.writeHead(admission.rejection); res.end('unauthorized'); return }
+        if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); res.end('method not allowed'); return }
+        const reply = await readQuota()
+        send(res, reply, reply.ok ? 200 : 200)
       },
     })
   })

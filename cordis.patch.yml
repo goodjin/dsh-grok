@@ -36,3 +36,10 @@
       inject:
         - webServer
         - connection
+
+    # Grok 额度胶囊路由：浏览器在会话里查看速率限制额度。
+    - id: grok-quota
+      name: '@goodjin2/dsh-grok/grok-quota'
+      inject:
+        - webServer
+        - connection
