@@ -11,7 +11,7 @@
 import Schema from '@deepseek-ai/schemastery'
 import { modelRowAdapter, providerRoute, runtimeModels } from './modelkit/index.ts'
 import type { ReportedModel } from './modelkit/index.ts'
-import { grokModelStream, refreshGrokModels } from './grok/grok-model.ts'
+import { grokModelStream, refreshGrokModels, registerGrokModelsPublisher } from './grok/grok-model.ts'
 import { loadSelection } from './grok/selection.ts'
 import type { PresetConfig } from './registry.ts'
 
@@ -67,6 +67,9 @@ export function apply(ctx: unknown, config: Config): void {
   const onRuntimeModels = (presetId: string, models: readonly ReportedModel[]): void => {
     ledger.record(presetId, models)
   }
+  // 运行时账本接成清单发布口：设置里改完勾选/关了总开关后，路由调 refreshGrokModels()
+  // 会按新勾选重新发布——改动当场刷到选择器里（关了总开关 = 显式空名单 = 整组不发布）。
+  registerGrokModelsPublisher((models) => { ledger.record(config.presetId, models) })
 
   void loadSelection()
     .then(() => refreshGrokModels())

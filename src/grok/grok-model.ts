@@ -25,8 +25,30 @@ export type GrokReportedModel = {
   readonly efforts?: readonly string[] | undefined
 }
 
+/** 把整份目录按勾选过滤后交给发布口（运行时账本）。 */
+function publishFiltered(reported: readonly GrokReportedModel[]): readonly ReportedModel[] {
+  return applySelection(reported)
+}
+
 /**
- * 重新加载模型清单并发布到运行时账本。
+ * 清单发布口（写进运行时账本的回调）。设置里改完勾选/关了总开关后，由路由触发
+ * `refreshGrokModels()` 重读目录并按新勾选重新发布——改动当场刷到选择器里。
+ */
+const publishers = new Set<(models: readonly ReportedModel[]) => void>()
+
+/** 登记一个清单发布口（entry 调它把运行时账本接进来）。返回取消登记的回调。 */
+export function registerGrokModelsPublisher(
+  publish: (models: readonly ReportedModel[]) => void,
+): () => void {
+  publishers.add(publish)
+  return () => { publishers.delete(publish) }
+}
+
+/**
+ * 重新加载模型清单并按勾选过滤、发布到运行时账本。
+ *
+ * 发布的是用户勾过的那几个：设置里勾了什么、关了「在模型选择器里显示 Grok」
+ * （落显式空名单）整组就从选择器消失。没有登记发布口时只刷新内存，不发布。
  */
 export async function refreshGrokModels(): Promise<void> {
   const catalog = await loadCatalog()
@@ -37,7 +59,8 @@ export async function refreshGrokModels(): Promise<void> {
     ...(m.contextWindow === undefined ? {} : { contextWindow: m.contextWindow }),
     ...(m.efforts === undefined ? {} : { efforts: m.efforts }),
   }))
-  applySelection(reported)
+  const filtered = publishFiltered(reported)
+  for (const publish of publishers) publish(filtered)
 }
 
 /**
@@ -61,7 +84,8 @@ export function grokModelStream(
           ...(m.contextWindow === undefined ? {} : { contextWindow: m.contextWindow }),
           ...(m.efforts === undefined ? {} : { efforts: m.efforts }),
         }))
-        options.onRuntimeModels!(presetId, reported)
+        // 发布前按勾选过滤：关了「在模型选择器里显示 Grok」（显式空名单）就整组不发布。
+        options.onRuntimeModels!(presetId, applySelection(reported))
       }).catch(() => {})
     }
 

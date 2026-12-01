@@ -19,15 +19,18 @@ export declare function clearCurrentSelection(): Promise<void>;
 /**
  * 按勾选过滤模型清单。
  *
- * 用户没勾过（`undefined`）→ 原样返回（默认那一份全都在）；
- * 勾过 → 只留勾中的那几个。
+ * 三种状态（与 dsh-zcode 的 modelkit/selection.ts 语义一致）：
+ * - `undefined` = 从未设置过名单 → 原样返回（默认那一份全都在）。这是「防零模型事故」
+ *   的兜底：运行时没读到清单、清单读空，都退回声明那一份，不让一组模型意外挂零。
+ * - `[]` = 用户在设置里显式关了「在模型选择器里显示 Grok」→ 返回空清单：这一组整个
+ *   从选择器消失（宿主对空 group 的处理是「隐藏」）。要恢复得进设置重新勾选/打开开关。
+ * - 有值 → 只留勾中的那几个。
  *
- * 勾了一个都不剩 → 当作没勾过，清单照旧。一条模型行挂零个模型是最坏的状态：
- * 当前型号从目录里消失，输入框里的强度轴跟着消失，宿主把那次选择退回去并报错。
- * 想停用这一行，把行从 profile 里摘掉，而不是把模型全勾没了。
+ * 注意：逐个勾选清单时，取消最后一个模型客户端不会落 `[]`（见 client 的 toggle），
+ * 所以 `[]` 只可能是「显式关闭总开关」这一条路径产生的，不会和「手动全取消」混淆。
  *
  * @param models - 整份模型清单。
- * @param selection - 勾选；`undefined` 表示没勾过。
+ * @param selection - 勾选；`undefined` 表示从未设置过名单。
  * @returns 过滤后的清单。
  */
 export declare function applySelection<T extends {

@@ -169,6 +169,11 @@ function accountView(state: AccountState, busy: boolean, onLogin?: () => void, o
   )
 }
 
+/** 这一组此刻是否「开着」（关 = 显式空名单 = 整组从选择器消失）。 */
+function presetEnabled(list: ModelChecklistState): boolean {
+  return !(list.custom && list.selected.length === 0)
+}
+
 function checklistView(
   list: ModelChecklistState,
   query: string,
@@ -176,9 +181,11 @@ function checklistView(
   onToggle: (id: string, checked: boolean) => void,
   onRestoreDefault: () => void,
   onRefresh: () => void,
+  onToggleEnabled: (on: boolean) => void,
   busy: boolean,
 ) {
   const selected = new Set(list.selected)
+  const enabled = presetEnabled(list)
   const needle = query.trim().toLowerCase()
   const visible = needle === ''
     ? list.models
@@ -200,6 +207,16 @@ function checklistView(
           刷新模型列表
         </button>
       </div>
+      <label data-grok-models-enable-label="true" style={{ display: 'flex', gap: '8px', alignItems: 'baseline' }}>
+        <input
+          type="checkbox"
+          data-grok-models-enable={true}
+          checked={enabled}
+          disabled={busy || list.models.length === 0}
+          onChange={(e: { target: { checked: boolean } }) => { onToggleEnabled(e.target.checked) }}
+        />
+        <span>在模型选择器里显示 Grok</span>
+      </label>
       <input
         type="search"
         data-grok-models-search={true}
@@ -345,6 +362,18 @@ function GrokSettingsSection() {
     })
   }, [])
 
+  /** 总闸：开 = 这一组在选择器里展示（落全量名单）；关 = 整组不展示（落显式空名单）。 */
+  const toggleEnabled = useCallback((on: boolean) => {
+    setModels(prev => {
+      if (prev === undefined) return prev
+      const all = prev.models.map(m => m.id)
+      const next = on ? all : []
+      void saveSelection(next).catch(() => undefined)
+      void refreshModels().catch(() => undefined)
+      return { ...prev, selected: next, custom: true }
+    })
+  }, [refreshModels])
+
   return (
     <div data-grok-settings="root" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {accountView(account, busy, () => { void login() }, () => { void checkAuth() })}
@@ -354,6 +383,7 @@ function GrokSettingsSection() {
         (id: string, checked: boolean) => { toggle(id, checked) },
         () => { restoreDefault() },
         () => { void refreshModels() },
+        (on: boolean) => { toggleEnabled(on) },
         busy,
       )}
     </div>

@@ -1,3 +1,8 @@
 node_modules/
 *.log
 .DS_Store
+
+# 测试构建产物（tsc 把 tests/**/*.ts 也编到 lib/，不进版本库、不随包发布）。
+lib/tests/
+# pnpm install 自动生成的本地工作区配置，不入库。
+pnpm-workspace.yaml
