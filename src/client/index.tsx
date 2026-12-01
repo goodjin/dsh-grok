@@ -189,7 +189,17 @@ function checklistView(
       )
   return (
     <div data-grok-models="root" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-      <h4 data-grok-models-title={true}>模型</h4>
+      <div style={{ display: 'flex', gap: '8px', alignItems: 'baseline' }}>
+        <h4 data-grok-models-title={true}>模型</h4>
+        <button
+          type="button"
+          data-grok-models-refresh={true}
+          disabled={busy}
+          onClick={onRefresh}
+        >
+          刷新模型列表
+        </button>
+      </div>
       <input
         type="search"
         data-grok-models-search={true}
@@ -227,14 +237,6 @@ function checklistView(
           ))}
       </div>
       <div style={{ display: 'flex', gap: '8px' }}>
-        <button
-          type="button"
-          data-grok-models-refresh={true}
-          disabled={busy}
-          onClick={onRefresh}
-        >
-          刷新模型列表
-        </button>
         <button
           type="button"
           data-grok-models-restore={true}
