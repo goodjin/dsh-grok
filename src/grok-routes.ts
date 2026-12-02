@@ -10,7 +10,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { loadCredential } from './grok/auth.ts'
+import { loadCredential, refreshCredential } from './grok/auth.ts'
 import { loadCatalog } from './grok/catalog.ts'
 import { startDeviceLogin } from './grok/login.ts'
 import { currentSelection, clearCurrentSelection as resetSelection, saveSelection } from './grok/selection.ts'
@@ -66,7 +66,16 @@ export function apply(ctx: RouteContext): void {
         if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); res.end('method not allowed'); return }
         try {
           const cred = await loadCredential()
-          send(res, { ok: true, signedIn: cred !== undefined })
+          if (cred === undefined) {
+            send(res, { ok: true, signedIn: false, reason: '未登录' })
+            return
+          }
+          // token 已过期视为未登录，让设置页反映真实状态
+          if (cred.expiresAt !== undefined && Date.now() >= cred.expiresAt) {
+            send(res, { ok: true, signedIn: false, reason: '登录已过期，请重新登录' })
+            return
+          }
+          send(res, { ok: true, signedIn: true })
         } catch {
           send(res, { ok: false, error: '读取凭据失败' })
         }
@@ -89,6 +98,15 @@ export function apply(ctx: RouteContext): void {
             const body = await readBody(req)
             // action=refresh：重读目录并重新发布
             if (body.action === 'refresh') {
+              // 先尝试刷新凭据（已过期或临期时；refreshCredential 失败不阻塞清单重读）
+              try {
+                const cred = await loadCredential()
+                if (cred !== undefined && cred.expiresAt !== undefined && Date.now() >= cred.expiresAt - 60000) {
+                  await refreshCredential(cred)
+                }
+              } catch (err) {
+                console.warn('[dsh-grok] 刷新模型列表时凭据刷新失败:', err instanceof Error ? err.message : String(err))
+              }
               await refreshGrokModels()
               const fresh = await listedModels()
               send(res, { ok: true, models: fresh, selected: currentSelection() ?? fresh.map(m => m.id), custom: currentSelection() !== undefined, default: fresh.map(m => m.id) })

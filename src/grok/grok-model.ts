@@ -100,8 +100,8 @@ export function grokModelStream(
       if (credential.expiresAt !== undefined && Date.now() >= credential.expiresAt - 60000) {
         try {
           credential = await refreshCredential(credential)
-        } catch {
-          // 刷新失败继续用旧 token，可能还能用
+        } catch (err) {
+          console.warn('[dsh-grok] token 刷新失败，继续使用可能已过期的 token:', err instanceof Error ? err.message : String(err))
         }
       }
 

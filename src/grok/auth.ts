@@ -73,7 +73,7 @@ export async function refreshCredential(
     throw new Error('Grok 登录已过期，请重新登录')
   }
   const fetchImpl = options?.fetchImpl ?? fetch
-  const res = await fetchImpl(`${credential.oidcIssuer}/token`, {
+  const res = await fetchImpl(`${credential.oidcIssuer}/oauth2/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
