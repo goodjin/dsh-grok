@@ -143,15 +143,19 @@ export function apply(ctx: RouteContext): void {
       kind: 'exact',
       path: '/acp-grok-global/login',
       async handler(req, res) {
-        const admission = ctx.connection.admit(req)
-        if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
-        if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); send(res, { ok: false, error: '方法不支持，仅支持 POST' }); return }
+        // 最外层兜底：admit / method 判断 / send 任一环节抛异常都必须返回可解析 JSON，
+        // 绝不让宿主 webServer 兜底成 400 空体（否则客户端 r.json() 炸）。
         try {
+          const admission = ctx.connection.admit(req)
+          if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
+          if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); send(res, { ok: false, error: '方法不支持，仅支持 POST' }); return }
           const { verificationUri, userCode, intervalMs, expiresMs, waitUntilDone } = await startDeviceLogin()
           // 后台等登录完成，不阻塞响应
           void waitUntilDone.catch(() => {})
           send(res, { ok: true, url: verificationUri, userCode, intervalMs, expiresMs })
         } catch (err) {
+          // headers 已发则直接 end 兜底，不再 writeHead（避免 ERR_HTTP_HEADERS_SENT）
+          if (res.headersSent) { res.end(); return }
           send(res, { ok: false, error: err instanceof Error ? err.message : String(err) })
         }
       },
