@@ -92,7 +92,15 @@ type ModelChecklistState = {
  */
 async function readJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init)
-  if (!res.ok) throw new Error(`${urlLabel(url)} 返回 ${res.status}`)
+  // 非 2xx：尽量把响应文本读出来附在错误里（截断），便于下次定位；UI 仍只显示友好中文
+  if (!res.ok) {
+    let detail = ''
+    try {
+      const text = await res.text()
+      detail = text.trim() !== '' ? `：${text.slice(0, 200)}` : ''
+    } catch { /* 读不到响应体就算了 */ }
+    throw new Error(`${urlLabel(url)} 返回 ${res.status}${detail}`)
+  }
   const text = await res.text()
   if (text.trim() === '') throw new Error(`${urlLabel(url)} 返回了空响应`)
   try {
@@ -333,7 +341,12 @@ function GrokSettingsSection() {
   const login = useCallback(async () => {
     setBusy(true)
     try {
-      const res = await readJson<{ ok?: boolean; url?: string; userCode?: string; intervalMs?: number; error?: string }>(LOGIN_URL, { method: 'POST' })
+      // 带 JSON content-type + 空对象体：宿主/代理对无 content-type 的空 body POST 可能拒成 400 空响应
+      const res = await readJson<{ ok?: boolean; url?: string; userCode?: string; intervalMs?: number; error?: string }>(LOGIN_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      })
       if (res.ok && res.url) {
         // 展示设备码：打开验证 URL，用户输码后后台轮询拿到 token
         const msg = `请在浏览器打开 ${res.url}${res.userCode ? `，并输入码：${res.userCode}` : ''}`

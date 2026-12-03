@@ -120,7 +120,7 @@ describe('宿主路由 JSON 兜底（防 Unexpected end of JSON input）', () =>
 
   it('session/models/quota handler 对一次调用都不产生空响应体', async () => {
     const { handlers } = collectHandlers()
-    // 只覆盖只读路由：/login 会发起真实设备码登录（网络副作用），不在单测里触发
+    // 只覆盖只读路由：/login 会发起真实设备码登录（网络副作用），单独在下面用 mock 覆盖
     for (const [path, handler] of handlers) {
       if (path.endsWith('/login')) continue
       const res = new FakeRes()
@@ -129,6 +129,44 @@ describe('宿主路由 JSON 兜底（防 Unexpected end of JSON input）', () =>
       expect(res.body ?? '').not.toBe('')
       // 且必须是可解析 JSON
       expect(() => res.parsedBody()).not.toThrow()
+    }
+  })
+})
+
+describe('登录路由兜底（防 400 空体回归）', () => {
+  // 单独收集，允许替换 admit 抛错 / startDeviceLogin 走 mock
+  function collectWith(admit: () => unknown): Map<string, Handler> {
+    const handlers = new Map<string, Handler>()
+    const webServer = { register: (r: { path: string; handler: Handler }) => { handlers.set(r.path, r.handler); return vi.fn() } }
+    const connection = { admit }
+    const ctx = { effect: (fn: () => unknown) => fn(), webServer, connection } as unknown as RouteContext
+    apply(ctx)
+    return handlers
+  }
+
+  it('admit 抛异常时 login 仍返回可解析 JSON（不空体、不 400）', async () => {
+    const handlers = collectWith(() => { throw new Error('admit boom') })
+    const res = new FakeRes()
+    await handlers.get('/acp-grok-global/login')?.({ method: 'POST' }, res as never)
+    expect(res.body ?? '').not.toBe('')
+    const parsed = res.parsedBody() as { ok: boolean; error?: string }
+    expect(parsed.ok).toBe(false)
+    expect(parsed.error).toBeTruthy()
+  })
+
+  it('startDeviceLogin 抛错时 login 返回 JSON error（ok:false）', async () => {
+    const { handlers } = collectHandlers()
+    // 全局 stub fetch：让 startDeviceLogin 内部的 OIDC 请求失败，触发 handler catch
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async () => { throw new Error('network down') }) as typeof fetch
+    try {
+      const res = new FakeRes()
+      await handlers.get('/acp-grok-global/login')?.({ method: 'POST' }, res as never)
+      expect(res.body ?? '').not.toBe('')
+      const parsed = res.parsedBody() as { ok: boolean }
+      expect(parsed.ok).toBe(false)
+    } finally {
+      globalThis.fetch = realFetch
     }
   })
 })
