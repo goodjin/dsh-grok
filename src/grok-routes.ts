@@ -35,6 +35,8 @@ type RouteContext = {
 }
 
 function send(res: ServerResponse, data: unknown, status = 200): void {
+  // 头部已发送（如 handler 先 res.writeHead(405) 再走错误分支）时不再改状态/头，避免 ERR_HTTP_HEADERS_SENT
+  if (res.headersSent) { res.end(JSON.stringify(data)); return }
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
   res.end(JSON.stringify(data))
 }
@@ -62,8 +64,8 @@ export function apply(ctx: RouteContext): void {
       path: '/acp-grok-global/session',
       async handler(req, res) {
         const admission = ctx.connection.admit(req)
-        if ('rejection' in admission) { res.writeHead(admission.rejection); res.end('unauthorized'); return }
-        if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); res.end('method not allowed'); return }
+        if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
+        if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); send(res, { ok: false, error: '方法不支持，仅支持 GET' }); return }
         try {
           const cred = await loadCredential()
           if (cred === undefined) {
@@ -88,8 +90,8 @@ export function apply(ctx: RouteContext): void {
       path: '/acp-grok-global/models',
       async handler(req, res) {
         const admission = ctx.connection.admit(req)
-        if ('rejection' in admission) { res.writeHead(admission.rejection); res.end('unauthorized'); return }
-        if (req.method !== 'GET' && req.method !== 'POST') { res.writeHead(405, { Allow: 'GET, POST' }); res.end('method not allowed'); return }
+        if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
+        if (req.method !== 'GET' && req.method !== 'POST') { res.writeHead(405, { Allow: 'GET, POST' }); send(res, { ok: false, error: '方法不支持，仅支持 GET/POST' }); return }
         try {
           const models = await listedModels()
           const all = models.map(m => m.id)
@@ -142,8 +144,8 @@ export function apply(ctx: RouteContext): void {
       path: '/acp-grok-global/login',
       async handler(req, res) {
         const admission = ctx.connection.admit(req)
-        if ('rejection' in admission) { res.writeHead(admission.rejection); res.end('unauthorized'); return }
-        if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end('method not allowed'); return }
+        if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
+        if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); send(res, { ok: false, error: '方法不支持，仅支持 POST' }); return }
         try {
           const { verificationUri, userCode, intervalMs, expiresMs, waitUntilDone } = await startDeviceLogin()
           // 后台等登录完成，不阻塞响应
@@ -161,11 +163,16 @@ export function apply(ctx: RouteContext): void {
       path: '/acp-grok-global/quota',
       async handler(req, res) {
         const admission = ctx.connection.admit(req)
-        if ('rejection' in admission) { res.writeHead(admission.rejection); res.end('unauthorized'); return }
-        if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); res.end('method not allowed'); return }
-        // 按需拉官方周额度接口（内部带缓存与退避）；未登录/失败不返回伪造数字
-        const reply = await fetchWeeklyQuota()
-        send(res, reply)
+        if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
+        if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); send(res, { ok: false, error: '方法不支持，仅支持 GET' }); return }
+        // 按需拉官方周额度接口（内部带缓存与退避）；未登录/失败不返回伪造数字。
+        // 兜底：任何异常都返回 JSON error，绝不留空响应体（否则客户端 r.json() 抛 Unexpected end of JSON input）。
+        try {
+          const reply = await fetchWeeklyQuota()
+          send(res, reply)
+        } catch (err) {
+          send(res, { ok: false, stale: false, error: `周额度读取失败：${err instanceof Error ? err.message : String(err)}` })
+        }
       },
     })
   })
