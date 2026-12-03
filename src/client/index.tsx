@@ -328,7 +328,12 @@ function GrokSettingsSection() {
             }
           } catch { /* ignore */ }
         }, intervalMs)
-        setTimeout(() => { clearInterval(poll); setBusy(false) }, 300_000)
+        // 5 分钟超时后清除轮询，并自动重新检查一次授权状态
+        setTimeout(() => {
+          clearInterval(poll)
+          setBusy(false)
+          void checkAuth()
+        }, 300_000)
       } else {
         setAccount({ signedIn: false, reason: res.error ?? '登录启动失败' })
         setBusy(false)
@@ -337,7 +342,7 @@ function GrokSettingsSection() {
       setAccount({ signedIn: false, reason: e instanceof Error ? e.message : String(e) })
       setBusy(false)
     }
-  }, [reloadModels])
+  }, [reloadModels, checkAuth])
 
   const toggle = useCallback((id: string, checked: boolean) => {
     setModels(prev => {
