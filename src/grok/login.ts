@@ -43,6 +43,7 @@ export type GrokLoginWait = {
 export type GrokLoginResult = {
   readonly accessToken: string
   readonly refreshToken?: string
+  readonly expiresAt?: number
   readonly oidcIssuer: string
   readonly oidcClientId: string
 }
@@ -186,6 +187,7 @@ async function poll(): Promise<void> {
     const data = (await res.json().catch(() => ({}))) as {
       access_token?: string
       refresh_token?: string
+      expires_in?: number
       error?: string
       error_description?: string
       interval?: number
@@ -195,6 +197,7 @@ async function poll(): Promise<void> {
       session.resolve({
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
+        expiresAt: data.expires_in ? Date.now() + data.expires_in * 1000 : undefined,
         oidcIssuer: session.issuer,
         oidcClientId: session.clientId,
       })
@@ -257,6 +260,7 @@ async function writeAuthJson(
   const prev = (existing[clientId] as Record<string, unknown> | undefined) ?? {}
   prev.key = result.accessToken
   if (result.refreshToken !== undefined) prev.refresh_token = result.refreshToken
+  if (result.expiresAt !== undefined) prev.expires_at = new Date(result.expiresAt).toISOString()
   prev.auth_mode = 'oidc'
   prev.oidc_issuer = result.oidcIssuer
   prev.oidc_client_id = result.oidcClientId
