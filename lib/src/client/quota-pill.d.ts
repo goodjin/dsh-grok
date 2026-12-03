@@ -1,11 +1,15 @@
 type QuotaSnapshot = {
-    quota: {
-        tokenLimit?: number;
-        tokenRemaining?: number;
-        requestLimit?: number;
-        requestRemaining?: number;
+    creditUsagePercent: number;
+    period: {
+        type: string;
+        start: string;
+        end: string;
     };
-    updatedAt: number;
+    productUsage?: readonly {
+        product?: string;
+        usagePercent?: number;
+    }[];
+    isUnifiedBillingUser?: boolean;
 };
 type QuotaReply = {
     ok: boolean;
@@ -19,7 +23,7 @@ type QuotaLabel = {
     percent?: number;
     shortWindow?: boolean;
 };
-/** 把额度快照转成胶囊要显示的标签。 */
+/** 把周额度快照转成胶囊要显示的标签。 */
 export declare function quotaLabels(reply: QuotaReply | undefined): QuotaLabel[];
 /** Grok 额度胶囊组件。 */
 export declare function GrokQuotaPills({ active }: {
@@ -31,7 +35,7 @@ type Directory = {
         provider?: string;
     };
 };
-type Hook = <T>(selector: (snapshot: Directory) => T) => T;
+type Hook = (<T>(selector: (snapshot: Directory) => T) => T);
 export declare function GrokQuotaDock({ useGrokQuotaDirectory }: {
     useGrokQuotaDirectory?: Hook;
 }): import("react").JSX.Element;

@@ -13,7 +13,6 @@ import { buildResponsesBody } from './request.ts'
 import { parseResponsesStream, GrokStreamError } from './stream.ts'
 import { loadCatalog } from './catalog.ts'
 import { currentSelection, applySelection } from './selection.ts'
-import { updateQuota } from './quota.ts'
 import type { ReportedModel } from '../modelkit/index.ts'
 
 /** 运行时清单写进目录账本时用的形状。 */
@@ -130,12 +129,7 @@ export function grokModelStream(
         throw err
       }
       console.log('[dsh-grok] 响应状态:', res.status)
-      // 用响应头刷新额度快照（rate-limit 头），供设置/胶囊显示。
-      try {
-        const hdrs: Record<string, string> = {}
-        res.headers.forEach((value, key) => { hdrs[key] = value })
-        updateQuota(hdrs)
-      } catch { /* 额度是附加信息，解析失败不影响主流程 */ }
+      // x-ratelimit-* 是速率限制不是额度，模型行不处理；周额度由宿主路由按需拉取。
 
       if (!res.ok) {
         const text = await res.text().catch(() => '')

@@ -445,7 +445,7 @@ export function apply(ctx: unknown, _config: unknown, log?: Log): () => void {
       registerGrokAccountSection(slots as never, () => t('grok.section.label'), t)
     }, say)
 
-    // Grok 额度胶囊（会话 composer dock）
+    // Grok 周额度胶囊（会话 composer dock）
     safeRegister('grok quota dock', () => {
       registerQuotaDock(ctx as Parameters<typeof registerQuotaDock>[0])
     }, say)
