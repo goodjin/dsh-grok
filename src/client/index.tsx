@@ -86,13 +86,36 @@ type ModelChecklistState = {
 
 // --- 数据读取 ---
 
+/**
+ * 统一安全读取宿主路由的 JSON 响应：非 2xx 或空体/无效 JSON 时抛友好中文错误，
+ * 不让原始的 "Unexpected end of JSON input" 冒到设置页。
+ */
+async function readJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init)
+  if (!res.ok) throw new Error(`${urlLabel(url)} 返回 ${res.status}`)
+  const text = await res.text()
+  if (text.trim() === '') throw new Error(`${urlLabel(url)} 返回了空响应`)
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw new Error(`${urlLabel(url)} 返回了无法解析的内容`)
+  }
+}
+
+/** 给错误消息用，剥掉 /acp-grok-global/ 前缀只留尾段。 */
+function urlLabel(url: string): string {
+  const tail = url.split('/').filter(Boolean).pop()
+  return tail ? `Grok ${tail}` : 'Grok 接口'
+}
+
 async function readSession(): Promise<AccountState> {
-  const res = await fetch(SESSION_URL).then(r => r.json())
-  return { signedIn: res.signedIn === true }
+  const res = await readJson<{ signedIn?: boolean; reason?: string }>(SESSION_URL)
+  // 保留服务端 reason（如“未登录”/“登录已过期”），展示更准确
+  return { signedIn: res.signedIn === true, ...(typeof res.reason === 'string' ? { reason: res.reason } : {}) }
 }
 
 async function readModels(): Promise<ModelChecklistState> {
-  const res = await fetch(MODELS_URL).then(r => r.json())
+  const res = await readJson<{ models?: unknown; selected?: unknown; custom?: unknown; default?: unknown }>(MODELS_URL)
   const models: ListedModel[] = Array.isArray(res.models)
     ? res.models.map((m: Record<string, unknown>) => ({
         id: String(m['id'] ?? ''),
@@ -310,7 +333,7 @@ function GrokSettingsSection() {
   const login = useCallback(async () => {
     setBusy(true)
     try {
-      const res = await fetch(LOGIN_URL, { method: 'POST' }).then(r => r.json())
+      const res = await readJson<{ ok?: boolean; url?: string; userCode?: string; intervalMs?: number; error?: string }>(LOGIN_URL, { method: 'POST' })
       if (res.ok && res.url) {
         // 展示设备码：打开验证 URL，用户输码后后台轮询拿到 token
         const msg = `请在浏览器打开 ${res.url}${res.userCode ? `，并输入码：${res.userCode}` : ''}`
