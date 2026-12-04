@@ -58,12 +58,24 @@ async function listedModels(): Promise<readonly { id: string; name: string; desc
  */
 export function apply(ctx: RouteContext): void {
   ctx.effect(() => {
+    // 作用域一旦被回收（配置热更、插件重载），再从 ctx 取服务会抛
+    // "cannot get required service \"connection\" in inactive context"。
+    // 所以在注册时就把服务引用抓住，handler 后面只用这个引用。
+    const connection = ctx.connection
+    const webServer = ctx.webServer
+    // 路由注册的清理函数要还给宿主：作用域结束时把路由摘掉，
+    // 否则重载后旧 handler 还挂在 web server 上，新注册又撞 duplicate。
+    const disposers: (() => void)[] = []
+    const register = (route: Parameters<RouteContext['webServer']['register']>[0]): void => {
+      const dispose = webServer.register(route)
+      if (typeof dispose === 'function') disposers.push(dispose)
+    }
     // GET /acp-grok-global/session — 登录状态
-    ctx.webServer.register({
+    register({
       kind: 'exact',
       path: '/acp-grok-global/session',
       async handler(req, res) {
-        const admission = ctx.connection.admit(req)
+        const admission = connection.admit(req)
         if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
         if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); send(res, { ok: false, error: '方法不支持，仅支持 GET' }); return }
         try {
@@ -85,11 +97,11 @@ export function apply(ctx: RouteContext): void {
     })
 
     // GET/POST /acp-grok-global/models — 模型清单与用户勾选
-    ctx.webServer.register({
+    register({
       kind: 'exact',
       path: '/acp-grok-global/models',
       async handler(req, res) {
-        const admission = ctx.connection.admit(req)
+        const admission = connection.admit(req)
         if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
         if (req.method !== 'GET' && req.method !== 'POST') { res.writeHead(405, { Allow: 'GET, POST' }); send(res, { ok: false, error: '方法不支持，仅支持 GET/POST' }); return }
         try {
@@ -139,14 +151,14 @@ export function apply(ctx: RouteContext): void {
     })
 
     // POST /acp-grok-global/login — 启动设备码登录
-    ctx.webServer.register({
+    register({
       kind: 'exact',
       path: '/acp-grok-global/login',
       async handler(req, res) {
         // 最外层兜底：admit / method 判断 / send 任一环节抛异常都必须返回可解析 JSON，
         // 绝不让宿主 webServer 兜底成 400 空体（否则客户端 r.json() 炸）。
         try {
-          const admission = ctx.connection.admit(req)
+          const admission = connection.admit(req)
           if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
           if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); send(res, { ok: false, error: '方法不支持，仅支持 POST' }); return }
           const { verificationUri, userCode, intervalMs, expiresMs, waitUntilDone } = await startDeviceLogin()
@@ -162,11 +174,11 @@ export function apply(ctx: RouteContext): void {
     })
 
     // GET /acp-grok-global/quota — 官方周额度用量快照
-    ctx.webServer.register({
+    register({
       kind: 'exact',
       path: '/acp-grok-global/quota',
       async handler(req, res) {
-        const admission = ctx.connection.admit(req)
+        const admission = connection.admit(req)
         if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
         if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); send(res, { ok: false, error: '方法不支持，仅支持 GET' }); return }
         // 按需拉官方周额度接口（内部带缓存与退避）；未登录/失败不返回伪造数字。
@@ -179,6 +191,12 @@ export function apply(ctx: RouteContext): void {
         }
       },
     })
+    // 作用域被回收时摘掉这些路由
+    return () => {
+      for (const dispose of disposers.reverse()) {
+        try { dispose() } catch { /* 摘不掉就算了 */ }
+      }
+    }
   })
 }
 
