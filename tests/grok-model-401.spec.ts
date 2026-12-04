@@ -9,6 +9,9 @@ import { grokModelStream } from '../src/grok/grok-model.ts'
  * 用临时 auth.json（expires_at 设到很晚，避免临期预刷新）+ stub fetch 两次响应。
  */
 
+/** 测试全局隔离给出的凭据根（tests/setup-credential-isolation.ts 装的）。 */
+const ISOLATED_HOME = process.env.GROK_HOME
+
 const homes: string[] = []
 function home(): string {
   const dir = mkdtempSync(join(tmpdir(), 'grok-model-401-'))
@@ -19,7 +22,9 @@ function home(): string {
 afterEach(() => {
   for (const h of homes.splice(0)) rmSync(h, { recursive: true, force: true })
   vi.restoreAllMocks()
-  delete process.env.DSH_HOME
+  // 还原全局隔离值，不让本文件的临时目录泄漏出去
+  if (ISOLATED_HOME === undefined) delete process.env.GROK_HOME
+  else process.env.GROK_HOME = ISOLATED_HOME
 })
 
 function writeAuth(home: string): void {
@@ -43,9 +48,13 @@ function sseFinishBody(): string {
 
 describe('grok-model 401 自动续期重试', () => {
   it('401 时 refresh 一次并重试一次，重试 200 正常返回', async () => {
+    // 没有隔离目录就会写进用户真实的 ~/.grok/auth.json，必须先挡住
+    if (ISOLATED_HOME === undefined || ISOLATED_HOME === '') {
+      throw new Error('GROK_HOME 未设置：测试会写真实凭据，拒绝运行')
+    }
     const homeDir = home()
     writeAuth(homeDir)
-    process.env.DSH_HOME = homeDir
+    process.env.GROK_HOME = homeDir
 
     const calls: { token?: string }[] = []
     const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {

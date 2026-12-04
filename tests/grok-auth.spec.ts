@@ -19,6 +19,7 @@ function home(): string {
 afterEach(() => {
   for (const h of homes.splice(0)) rmSync(h, { recursive: true, force: true })
   vi.restoreAllMocks()
+  delete process.env.GROK_HOME
 })
 
 function writeAuth(home: string, buckets: Record<string, unknown>): void {
@@ -124,5 +125,25 @@ describe('loadCredential 多 bucket 选择', () => {
     const cred = await loadCredential({ home: homeDir })
     expect(cred?.expiresAt).toBe(futureExp * 1000)
     expect(cred?.authKey).toBe('b1')
+  })
+})
+
+describe('凭据目录隔离（GROK_HOME）', () => {
+  it('不传 home 时读 GROK_HOME 目录，并且不会碰用户真实凭据', async () => {
+    const homeDir = home()
+    writeAuth(homeDir, {
+      b1: { key: 'tok-isolated', refresh_token: 'rt-isolated', oidc_issuer: 'https://auth.x.ai', oidc_client_id: 'c', expires_at: '2026-12-01T00:00:00.000Z' },
+    })
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ access_token: 'tok-refreshed', expires_in: 3600 }), { status: 200 }))
+    process.env.GROK_HOME = homeDir
+    try {
+      const cred = (await loadCredential())!
+      expect(cred.accessToken).toBe('tok-isolated')
+      await refreshCredential(cred, { fetchImpl: fetchImpl as unknown as typeof fetch })
+      const written = JSON.parse(readFileSync(join(homeDir, '.grok', 'auth.json'), 'utf8'))
+      expect(written.b1.key).toBe('tok-refreshed')
+    } finally {
+      delete process.env.GROK_HOME
+    }
   })
 })
