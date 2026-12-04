@@ -27,6 +27,7 @@ export type GrokLoginWait = {
 export type GrokLoginResult = {
     readonly accessToken: string;
     readonly refreshToken?: string;
+    readonly expiresAt?: number;
     readonly oidcIssuer: string;
     readonly oidcClientId: string;
 };

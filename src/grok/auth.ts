@@ -59,6 +59,16 @@ function bucketExpiry(data: { key?: string; expires_at?: string }): number | und
 }
 
 /**
+ * 凭据所在目录：显式参数 > GROK_HOME 环境变量 > 用户主目录。
+ *
+ * GROK_HOME 是给测试和工具用的隔离开关——没有它，跑一次测试就可能把假 token
+ * 写进用户真实的 ~/.grok/auth.json，把正在用的登录态顶掉。
+ */
+function resolveHome(explicit?: string): string {
+  return explicit ?? process.env.GROK_HOME ?? homedir()
+}
+
+/**
  * 从 ~/.grok/auth.json 读取 Grok凭据。
  * 多 bucket 时选 expires_at 最晚的有效 bucket（无 expires_at 的排最后）。
  * expires_at 缺失时尝试从 access token JWT 的 exp 推导。
@@ -66,7 +76,7 @@ function bucketExpiry(data: { key?: string; expires_at?: string }): number | und
  * @returns 凭据对象，如果文件缺失或格式错误返回 undefined
  */
 export async function loadCredential(options?: { home?: string }): Promise<GrokCredential | undefined> {
-  const home = options?.home ?? homedir()
+  const home = resolveHome(options?.home)
   const authPath = join(home, '.grok', 'auth.json')
   let raw: string
   try {
@@ -149,7 +159,7 @@ export async function refreshCredential(
     authKey: credential.authKey,
   }
   // 写回 auth.json：写回同一个 bucket（authKey），没有才回退第一个
-  const home = options?.home ?? homedir()
+  const home = resolveHome(options?.home)
   const authPath = join(home, '.grok', 'auth.json')
   let raw: string
   try {
