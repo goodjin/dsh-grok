@@ -168,7 +168,7 @@ async function requestRefresh(): Promise<void> {
 
 // --- 视图 ---
 
-function accountView(state: AccountState, busy: boolean, onLogin?: () => void, onCheck?: () => void) {
+function accountView(state: AccountState, loginBusy: boolean, checkBusy: boolean, onLogin?: () => void, onCheck?: () => void) {
   return (
     <div data-grok-account="root" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <div data-grok-account="status">
@@ -181,19 +181,19 @@ function accountView(state: AccountState, busy: boolean, onLogin?: () => void, o
           <button
             type="button"
             data-grok-login="btn"
-            disabled={busy}
+            disabled={loginBusy}
             onClick={onLogin}
           >
-            {busy ? '等待授权…' : '登录 Grok'}
+            {loginBusy ? '等待授权…' : '登录 Grok'}
           </button>
         )}
         <button
           type="button"
           data-grok-check-auth="btn"
-          disabled={busy}
+          disabled={checkBusy}
           onClick={onCheck}
         >
-          检查授权
+          {checkBusy ? '检查中…' : '检查授权'}
         </button>
       </div>
     </div>
@@ -303,16 +303,18 @@ function GrokSettingsSection() {
   const [account, setAccount] = useState<AccountState>({ signedIn: false })
   const [models, setModels] = useState<ModelChecklistState | undefined>(undefined)
   const [query, setQuery] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [loginBusy, setLoginBusy] = useState(false)
+  const [checkBusy, setCheckBusy] = useState(false)
+  const [modelsBusy, setModelsBusy] = useState(false)
 
   const checkAuth = useCallback(async () => {
-    setBusy(true)
+    setCheckBusy(true)
     try {
       setAccount(await readSession())
     } catch (e) {
       setAccount({ signedIn: false, reason: e instanceof Error ? e.message : String(e) })
     } finally {
-      setBusy(false)
+      setCheckBusy(false)
     }
   }, [])
 
@@ -325,21 +327,21 @@ function GrokSettingsSection() {
   }, [])
 
   const refreshModels = useCallback(async () => {
-    setBusy(true)
+    setModelsBusy(true)
     try {
       await requestRefresh()
       setModels(await readModels())
     } catch {
       // 刷不动就还是原来那份
     } finally {
-      setBusy(false)
+      setModelsBusy(false)
     }
   }, [])
 
   useEffect(() => { void checkAuth(); void reloadModels() }, [checkAuth, reloadModels])
 
   const login = useCallback(async () => {
-    setBusy(true)
+    setLoginBusy(true)
     try {
       // 带 JSON content-type + 空对象体：宿主/代理对无 content-type 的空 body POST 可能拒成 400 空响应
       const res = await readJson<{ ok?: boolean; url?: string; userCode?: string; intervalMs?: number; error?: string }>(LOGIN_URL, {
@@ -358,7 +360,7 @@ function GrokSettingsSection() {
             const s = await readSession()
             if (s.signedIn) {
               clearInterval(poll)
-              setBusy(false)
+              setLoginBusy(false)
               setAccount(s)
               void reloadModels()
             }
@@ -367,16 +369,16 @@ function GrokSettingsSection() {
         // 5 分钟超时后清除轮询，并自动重新检查一次授权状态
         setTimeout(() => {
           clearInterval(poll)
-          setBusy(false)
+          setLoginBusy(false)
           void checkAuth()
         }, 300_000)
       } else {
         setAccount({ signedIn: false, reason: res.error ?? '登录启动失败' })
-        setBusy(false)
+        setLoginBusy(false)
       }
     } catch (e) {
       setAccount({ signedIn: false, reason: e instanceof Error ? e.message : String(e) })
-      setBusy(false)
+      setLoginBusy(false)
     }
   }, [reloadModels, checkAuth])
 
@@ -417,7 +419,7 @@ function GrokSettingsSection() {
 
   return (
     <div data-grok-settings="root" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {accountView(account, busy, () => { void login() }, () => { void checkAuth() })}
+      {accountView(account, loginBusy, checkBusy, () => { void login() }, () => { void checkAuth() })}
       {models !== undefined && checklistView(
         models, query,
         (v: string) => { setQuery(v) },
@@ -425,7 +427,7 @@ function GrokSettingsSection() {
         () => { restoreDefault() },
         () => { void refreshModels() },
         (on: boolean) => { toggleEnabled(on) },
-        busy,
+        modelsBusy,
       )}
     </div>
   )
