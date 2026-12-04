@@ -110,7 +110,6 @@ describe('Grok model checklist view', () => {
     const { node } = view()
     expect(byData(node, 'data-grok-models', 'root')).toBeDefined()
     expect(byData(node, 'data-grok-models-title', true)).toBeDefined()
-    expect(byData(node, 'data-grok-models-refresh', true)).toBeDefined()
     expect(byData(node, 'data-grok-models-search', true)).toBeDefined()
     expect(byData(node, 'data-grok-models-summary', true)).toBeDefined()
     expect(byData(node, 'data-grok-models-list', true)).toBeDefined()
@@ -151,15 +150,10 @@ describe('Grok model checklist view', () => {
     expect(byData(fallback.node, 'data-grok-models-custom', true)).toBeUndefined()
   })
 
-  it('keeps the refresh control in the title row and the search field in the toolbar', () => {
-    const { node, handlers } = view()
-    const titleRow = byData(node, 'data-grok-models-title-row', true)
-    expect(titleRow).toBeDefined()
-    const refresh = elements(titleRow).filter(element => element.type === 'button')
-    expect(refresh).toHaveLength(1)
-    click(refresh[0])
-    expect(handlers.onRefresh).toHaveBeenCalledOnce()
-
+  it('keeps the search field in the toolbar and drops the local-only refresh control', () => {
+    const { node } = view()
+    expect(byData(node, 'data-grok-models-title-row', true)).toBeDefined()
+    expect(byData(node, 'data-grok-models-refresh', true)).toBeUndefined()
     const search = elements(node).find(element => element.props['type'] === 'search')
     expect(search?.props['value']).toBe('')
     expect(search?.props['aria-label']).toBe(fallbackT('modelChecklist.search'))
