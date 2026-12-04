@@ -12,9 +12,13 @@ export type GrokCredential = {
     expiresAt?: number;
     oidcIssuer?: string;
     oidcClientId?: string;
+    /** 选中的 auth.json bucket key；refresh 写回同一 bucket（不写第一个）。 */
+    authKey?: string;
 };
 /**
- * 从 ~/.grok/auth.json 读取 Grok 凭据。
+ * 从 ~/.grok/auth.json 读取 Grok凭据。
+ * 多 bucket 时选 expires_at 最晚的有效 bucket（无 expires_at 的排最后）。
+ * expires_at 缺失时尝试从 access token JWT 的 exp 推导。
  * @param options - 可选配置，如自定义 home 目录
  * @returns 凭据对象，如果文件缺失或格式错误返回 undefined
  */
