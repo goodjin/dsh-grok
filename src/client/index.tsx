@@ -16,6 +16,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SlotCore, SlotMap } from '@deepseek-ai/dsh-client-ui-slots'
 import { useState, useEffect, useCallback } from 'react'
 
+import { ModelListCardView, namespacedAttrs } from '@goodjin2/dsh-model-settings-ui'
+import type { ModelRow } from '@goodjin2/dsh-model-settings-ui'
 import { NAMESPACE, fallbackT, zh, en } from './locales.ts'
 import { registerQuotaDock } from './quota-pill.tsx'
 
@@ -205,7 +207,28 @@ function presetEnabled(list: ModelChecklistState): boolean {
   return !(list.custom && list.selected.length === 0)
 }
 
-function checklistView(
+/** Grok 自己的标识映射：在命名空间默认值的两处上改回旧标识。 */
+const GROK_MODEL_ATTRS = {
+  ...namespacedAttrs('grok'),
+  /** 过滤后无命中：沿用旧的空清单标识，不引入新名字。 */
+  noMatch: 'data-grok-models-empty',
+  /** 行尾上下文窗口：沿用旧的行内标识。 */
+  meta: 'data-grok-model-context',
+} as const
+
+/** 清单里的一行映射成共享 `ModelRow`：上下文窗口走 `meta`（行尾补充信息，纯文本）。 */
+function toModelRow(model: ListedModel): ModelRow {
+  return {
+    id: model.id,
+    name: model.name,
+    ...(model.contextWindow === undefined
+      ? {}
+      : { meta: `${(model.contextWindow / 1000).toFixed(0)}k` }),
+  }
+}
+
+/** 模型清单段（导出给测试直接断言元素树）。 */
+export function checklistView(
   list: ModelChecklistState,
   query: string,
   onQueryChange: (v: string) => void,
@@ -214,8 +237,8 @@ function checklistView(
   onRefresh: () => void,
   onToggleEnabled: (on: boolean) => void,
   busy: boolean,
+  say: RuntimeT,
 ) {
-  const selected = new Set(list.selected)
   const enabled = presetEnabled(list)
   const needle = query.trim().toLowerCase()
   const visible = needle === ''
@@ -226,80 +249,48 @@ function checklistView(
         (m.description ?? '').toLowerCase().includes(needle),
       )
   return (
-    <div data-grok-models="root" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-      <div style={{ display: 'flex', gap: '8px', alignItems: 'baseline' }}>
-        <h4 data-grok-models-title={true}>模型</h4>
-        <button
-          type="button"
-          data-grok-models-refresh={true}
-          disabled={busy}
-          onClick={onRefresh}
-        >
-          刷新模型列表
-        </button>
-      </div>
-      <label data-grok-models-enable-label="true" style={{ display: 'flex', gap: '8px', alignItems: 'baseline' }}>
-        <input
-          type="checkbox"
-          data-grok-models-enable={true}
-          checked={enabled}
-          disabled={busy || list.models.length === 0}
-          onChange={(e: { target: { checked: boolean } }) => { onToggleEnabled(e.target.checked) }}
-        />
-        <span>在模型选择器里显示 Grok</span>
-      </label>
-      <input
-        type="search"
-        data-grok-models-search={true}
-        value={query}
-        placeholder="搜模型名或 id"
-        disabled={busy}
-        onChange={(e: { target: { value: string } }) => { onQueryChange(e.target.value) }}
-      />
-      <p data-grok-models-summary={true}>
-        共 {list.models.length} 个模型，已选 {list.selected.length} 个
-      </p>
-      {list.custom
-        ? <span data-grok-models-custom={true}>当前用的是你自己勾的。</span>
-        : <span data-grok-models-default={true}>当前用的是默认那一份。</span>}
-      <div data-grok-models-list={true} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        {visible.length === 0
-          ? <p data-grok-models-empty={true}>没有匹配上的模型。</p>
-          : visible.map(model => (
-            <label key={model.id} data-grok-model-row={model.id} style={{ display: 'flex', gap: '8px', alignItems: 'baseline' }}>
-              <input
-                type="checkbox"
-                data-grok-model-check={model.id}
-                checked={selected.has(model.id)}
-                disabled={busy}
-                onChange={(e: { target: { checked: boolean } }) => { onToggle(model.id, e.target.checked) }}
-              />
-              <span data-grok-model-name="true">{model.name}</span>
-              <code data-grok-model-id="true">{model.id}</code>
-              {model.contextWindow !== undefined && (
-                <span data-grok-model-context={true} style={{ opacity: 0.6, fontSize: '11px' }}>
-                  {(model.contextWindow / 1000).toFixed(0)}k
-                </span>
-              )}
-            </label>
-          ))}
-      </div>
-      <div style={{ display: 'flex', gap: '8px' }}>
-        <button
-          type="button"
-          data-grok-models-restore={true}
-          disabled={busy}
-          onClick={onRestoreDefault}
-        >
-          恢复默认
-        </button>
-      </div>
-    </div>
+    <ModelListCardView
+      title={say('modelChecklist.title')}
+      titleLevel={4}
+      onRefresh={onRefresh}
+      query={query}
+      onQueryChange={onQueryChange}
+      searchLabel={say('modelChecklist.search')}
+      models={visible.map(toModelRow)}
+      selected={list.selected}
+      busy={busy}
+      onToggle={onToggle}
+      summaryText={say('modelChecklist.summary', { total: list.models.length, selected: list.selected.length })}
+      customText={list.custom ? '当前用的是你自己勾的。' : undefined}
+      defaultText={list.custom ? undefined : '当前用的是默认那一份。'}
+      emptyText={say('modelChecklist.empty')}
+      onRestoreDefault={onRestoreDefault}
+      restoreDefaultLabel={say('modelChecklist.restore')}
+      beforeList={(
+        <label data-grok-models-enable-label={true} style={{ display: 'flex', gap: '8px', alignItems: 'baseline' }}>
+          <input
+            type="checkbox"
+            data-grok-models-enable={true}
+            checked={enabled}
+            disabled={busy || list.models.length === 0}
+            onChange={(e: { target: { checked: boolean } }) => { onToggleEnabled(e.target.checked) }}
+          />
+          <span>在模型选择器里显示 Grok</span>
+        </label>
+      )}
+      attrs={GROK_MODEL_ATTRS}
+    />
   )
 }
 
 /** 主组件。 */
-function GrokSettingsSection() {
+type GrokSettingsSectionProps = {
+  /** 宿主注入的词典函数；没有就退回本仓自带的兜底词典。 */
+  readonly t?: RuntimeT
+}
+
+function GrokSettingsSection({ t }: GrokSettingsSectionProps) {
+  const say: RuntimeT = (key, params) => (t ?? fallbackT)(key, params)
   const [account, setAccount] = useState<AccountState>({ signedIn: false })
   const [models, setModels] = useState<ModelChecklistState | undefined>(undefined)
   const [query, setQuery] = useState('')
@@ -428,6 +419,7 @@ function GrokSettingsSection() {
         () => { void refreshModels() },
         (on: boolean) => { toggleEnabled(on) },
         modelsBusy,
+        say,
       )}
     </div>
   )

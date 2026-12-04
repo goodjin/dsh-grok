@@ -9,6 +9,22 @@
 export declare const name = "@goodjin2/dsh-grok";
 export declare const inject: string[];
 type Log = (message: string) => void;
+type RuntimeT = (key: string, params?: Record<string, string | number>) => string;
+type ListedModel = {
+    readonly id: string;
+    readonly name: string;
+    readonly description?: string;
+    readonly contextWindow?: number;
+    readonly efforts?: readonly string[];
+};
+type ModelChecklistState = {
+    readonly models: readonly ListedModel[];
+    readonly selected: readonly string[];
+    readonly custom: boolean;
+    readonly default?: readonly string[];
+};
+/** 模型清单段（导出给测试直接断言元素树）。 */
+export declare function checklistView(list: ModelChecklistState, query: string, onQueryChange: (v: string) => void, onToggle: (id: string, checked: boolean) => void, onRestoreDefault: () => void, onRefresh: () => void, onToggleEnabled: (on: boolean) => void, busy: boolean, say: RuntimeT): import("react").JSX.Element;
 /**
  * Grok 浏览器侧 apply 入口。
  */

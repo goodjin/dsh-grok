@@ -1,0 +1,207 @@
+import { describe, expect, it, vi } from 'vitest'
+import { isValidElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
+import { fallbackT } from '../../src/client/locales.ts'
+import { checklistView } from '../../src/client/index.tsx'
+
+// 设置页入口连带导入额度胶囊，胶囊依赖宿主原语包；该包在插件侧缺 clsx（宿主才带），
+// 与本次视图改造无关，这里把它替换成空实现，只测模型清单段。
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+  IconGaugeOutlineRegular: () => null,
+}))
+
+type ElementProps = Record<string, unknown> & { readonly children?: ReactNode }
+
+// 与共享包 @goodjin2/dsh-model-settings-ui 的 tests/helpers.ts 同款：视图由函数组件
+// （ModelListCardView / TitleRow / ModelCardRow …）组合，测试 helper 就地展开函数组件再断言。
+function isComponent(type: unknown): type is (props: ElementProps) => ReactNode {
+  return typeof type === 'function'
+}
+
+function render(type: (props: ElementProps) => ReactNode, props: ElementProps): ReactNode {
+  return type(props)
+}
+
+function elements(node: ReactNode): ReactElement<ElementProps>[] {
+  if (Array.isArray(node)) return node.flatMap(elements)
+  if (!isValidElement<ElementProps>(node)) return []
+  const element = node as ReactElement<ElementProps>
+  if (isComponent(element.type)) {
+    return elements(render(element.type as (props: ElementProps) => ReactNode, element.props))
+  }
+  return [element, ...elements(element.props.children)]
+}
+
+function text(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(text).join('')
+  if (!isValidElement<ElementProps>(node)) return ''
+  const element = node as ReactElement<ElementProps>
+  if (isComponent(element.type)) {
+    return text(render(element.type as (props: ElementProps) => ReactNode, element.props))
+  }
+  return text(element.props.children)
+}
+
+function byData(node: ReactNode, key: string, value: unknown = true): ReactElement<ElementProps> | undefined {
+  return elements(node).find(element => element.props[key] === value)
+}
+
+function click(element: ReactElement<ElementProps> | undefined): void {
+  const onClick = element?.props['onClick']
+  if (typeof onClick === 'function') onClick()
+}
+
+type Checklist = {
+  readonly models: readonly {
+    readonly id: string
+    readonly name: string
+    readonly description?: string
+    readonly contextWindow?: number
+  }[]
+  readonly selected: readonly string[]
+  readonly custom: boolean
+  readonly default?: readonly string[]
+}
+
+function list(overrides: Partial<Checklist> = {}): Checklist {
+  return {
+    models: [
+      { id: 'grok-4', name: 'Grok 4', description: 'Coding model', contextWindow: 256_000 },
+      { id: 'grok-3', name: 'Grok 3' },
+    ],
+    selected: ['grok-4'],
+    custom: false,
+    default: ['grok-4', 'grok-3'],
+    ...overrides,
+  }
+}
+
+function view(
+  state: Checklist = list(),
+  overrides: {
+    query?: string
+    busy?: boolean
+  } = {},
+) {
+  const handlers = {
+    onQueryChange: vi.fn(),
+    onToggle: vi.fn(),
+    onRestoreDefault: vi.fn(),
+    onRefresh: vi.fn(),
+    onToggleEnabled: vi.fn(),
+  }
+  const node = checklistView(
+    state,
+    overrides.query ?? '',
+    handlers.onQueryChange,
+    handlers.onToggle,
+    handlers.onRestoreDefault,
+    handlers.onRefresh,
+    handlers.onToggleEnabled,
+    overrides.busy === true,
+    fallbackT,
+  )
+  return { node, handlers }
+}
+
+describe('Grok model checklist view', () => {
+  it('keeps the model list attributes of the previous implementation', () => {
+    const { node } = view()
+    expect(byData(node, 'data-grok-models', 'root')).toBeDefined()
+    expect(byData(node, 'data-grok-models-title', true)).toBeDefined()
+    expect(byData(node, 'data-grok-models-refresh', true)).toBeDefined()
+    expect(byData(node, 'data-grok-models-search', true)).toBeDefined()
+    expect(byData(node, 'data-grok-models-summary', true)).toBeDefined()
+    expect(byData(node, 'data-grok-models-list', true)).toBeDefined()
+    expect(byData(node, 'data-grok-model-row', 'grok-4')).toBeDefined()
+    expect(byData(node, 'data-grok-model-check', 'grok-4')).toBeDefined()
+    expect(byData(node, 'data-grok-model-name', true)).toBeDefined()
+    expect(byData(node, 'data-grok-model-id', true)).toBeDefined()
+    expect(byData(node, 'data-grok-model-context', true)).toBeDefined()
+    expect(byData(node, 'data-grok-models-enable', true)).toBeDefined()
+  })
+
+  it('renders the model rows with their selection state', () => {
+    const { node } = view()
+    expect(byData(node, 'data-grok-model-check', 'grok-4')?.props['checked']).toBe(true)
+    expect(byData(node, 'data-grok-model-check', 'grok-3')?.props['checked']).toBe(false)
+    expect(text(node)).toContain('Grok 4')
+    expect(text(node)).toContain('256k')
+    expect(text(node)).toContain(fallbackT('modelChecklist.title'))
+    expect(text(node)).toContain(fallbackT('modelChecklist.summary', { total: 2, selected: 1 }))
+  })
+
+  it('keeps the context window on the old row attribute as plain text', () => {
+    const { node } = view()
+    const context = byData(node, 'data-grok-model-context', true)
+    expect(context).toBeDefined()
+    expect(text(context)).toBe('256k')
+    // 上下文不再套一层内层元素：标记所在节点就是承载文字的那一层
+    expect(context?.props['children']).toBe('256k')
+    expect(elements(context)).toHaveLength(1)
+  })
+
+  it('marks a custom selection apart from the default one', () => {
+    const custom = view(list({ custom: true }))
+    expect(byData(custom.node, 'data-grok-models-custom', true)).toBeDefined()
+    expect(byData(custom.node, 'data-grok-models-default', true)).toBeUndefined()
+    const fallback = view(list())
+    expect(byData(fallback.node, 'data-grok-models-default', true)).toBeDefined()
+    expect(byData(fallback.node, 'data-grok-models-custom', true)).toBeUndefined()
+  })
+
+  it('keeps the refresh control in the title row and the search field in the toolbar', () => {
+    const { node, handlers } = view()
+    const titleRow = byData(node, 'data-grok-models-title-row', true)
+    expect(titleRow).toBeDefined()
+    const refresh = elements(titleRow).filter(element => element.type === 'button')
+    expect(refresh).toHaveLength(1)
+    click(refresh[0])
+    expect(handlers.onRefresh).toHaveBeenCalledOnce()
+
+    const search = elements(node).find(element => element.props['type'] === 'search')
+    expect(search?.props['value']).toBe('')
+    expect(search?.props['aria-label']).toBe(fallbackT('modelChecklist.search'))
+  })
+
+  it('filters the rows by name, id and description', () => {
+    const { node } = view(list(), { query: 'coding' })
+    expect(byData(node, 'data-grok-model-row', 'grok-4')).toBeDefined()
+    expect(byData(node, 'data-grok-model-row', 'grok-3')).toBeUndefined()
+    const none = view(list(), { query: 'nothing' })
+    expect(byData(none.node, 'data-grok-models-empty', true)).toBeDefined()
+    expect(text(none.node)).toContain(fallbackT('modelChecklist.empty'))
+  })
+
+  it('shows the empty state when the model list itself is empty', () => {
+    const { node } = view(list({ models: [] }))
+    expect(byData(node, 'data-grok-models-empty', true)).toBeDefined()
+    expect(text(node)).toContain(fallbackT('modelChecklist.empty'))
+  })
+
+  it('reports toggles, restore and the master switch', () => {
+    const { node, handlers } = view()
+    const checkbox = byData(node, 'data-grok-model-check', 'grok-3')
+    const onChange = checkbox?.props['onChange'] as ((event: { target: { checked: boolean } }) => void) | undefined
+    onChange?.({ target: { checked: true } })
+    expect(handlers.onToggle).toHaveBeenCalledWith('grok-3', true)
+
+    const restore = elements(node).find(element => element.type === 'button' && element.props['data-grok-models-restore'] === true)
+    expect(restore).toBeDefined()
+    click(restore)
+    expect(handlers.onRestoreDefault).toHaveBeenCalledOnce()
+
+    const enable = byData(node, 'data-grok-models-enable', true)
+    const toggle = enable?.props['onChange'] as ((event: { target: { checked: boolean } }) => void) | undefined
+    toggle?.({ target: { checked: false } })
+    expect(handlers.onToggleEnabled).toHaveBeenCalledWith(false)
+  })
+
+  it('disables every control while busy', () => {
+    const { node } = view(list(), { busy: true })
+    expect(elements(node).filter(element => element.type === 'button').every(button => button.props['disabled'] === true)).toBe(true)
+    expect(elements(node).filter(element => element.props['type'] === 'checkbox')
+      .every(checkbox => checkbox.props['disabled'] === true)).toBe(true)
+  })
+})
