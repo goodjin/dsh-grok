@@ -24,7 +24,7 @@ type ModelChecklistState = {
     readonly default?: readonly string[];
 };
 /** 模型清单段（导出给测试直接断言元素树）。 */
-export declare function checklistView(list: ModelChecklistState, query: string, onQueryChange: (v: string) => void, onToggle: (id: string, checked: boolean) => void, onRestoreDefault: () => void, onRefresh: () => void, onToggleEnabled: (on: boolean) => void, busy: boolean, say: RuntimeT): import("react").JSX.Element;
+export declare function checklistView(list: ModelChecklistState, query: string, onQueryChange: (v: string) => void, onToggle: (id: string, checked: boolean) => void, onRestoreDefault: () => void, _onRefresh: () => void, onToggleEnabled: (on: boolean) => void, busy: boolean, say: RuntimeT): import("react").JSX.Element;
 /**
  * Grok 浏览器侧 apply 入口。
  */
