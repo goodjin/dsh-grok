@@ -234,7 +234,7 @@ export function checklistView(
   onQueryChange: (v: string) => void,
   onToggle: (id: string, checked: boolean) => void,
   onRestoreDefault: () => void,
-  _onRefresh: () => void,
+  onRefresh: () => void,
   onToggleEnabled: (on: boolean) => void,
   busy: boolean,
   say: RuntimeT,
@@ -252,6 +252,7 @@ export function checklistView(
     <ModelListCardView
       title={say('modelChecklist.title')}
       titleLevel={4}
+      onRefresh={onRefresh}
       query={query}
       onQueryChange={onQueryChange}
       searchLabel={say('modelChecklist.search')}
