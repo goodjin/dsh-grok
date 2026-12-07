@@ -1,7 +1,7 @@
 {
   "name": "@goodjin2/dsh-grok",
   "version": "0.1.0",
-  "description": "DSH plugin: Grok model row \u2014 calls the Grok /responses endpoint directly and reuses the local Grok CLI OAuth credential.",
+  "description": "DSH plugin: Grok model row — calls the Grok /responses endpoint directly and reuses the local Grok CLI OAuth credential.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/goodjin/dsh-grok.git"
@@ -48,6 +48,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "tsdown.config.ts",
+    "tsdown.host.config.ts",
     "tsconfig.build.json"
   ],
   "scripts": {
@@ -112,7 +113,6 @@
     "@deepseek-ai/dsh-client-ui-settings": "0.2.0-rc.2",
     "@deepseek-ai/dsh-client-ui-sidebar": "0.2.0-rc.2",
     "@deepseek-ai/dsh-client-ui-slots": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-primitives": "0.2.0-rc.2",
     "@deepseek-ai/dsh-client-ui-primitives": "0.2.0-rc.2",
     "@deepseek-ai/schemastery": "^3.18.1",
     "@types/node": "^24.0.0",
