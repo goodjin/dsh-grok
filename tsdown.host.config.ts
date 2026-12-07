@@ -26,6 +26,9 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 const hostEntries = {
   entry: 'src/entry.ts',
   'grok-routes': 'src/grok-routes.ts',
+  // package.json 的 exports["./grok-quota"] 指向这个文件：不加这一行，
+  // 声明就在、产物却没有，装载这一子路径的宿主只会看到 MODULE_NOT_FOUND。
+  'grok-quota': 'src/grok/quota.ts',
 } as const
 
 /** node 内建与宿主侧 @deepseek-ai/* 由宿主进程提供，保持外置。 */

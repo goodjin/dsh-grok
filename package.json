@@ -33,7 +33,7 @@
     },
     "./grok-quota": {
       "types": "./src/grok/quota.ts",
-      "default": "./lib/host/grok/quota.js"
+      "default": "./lib/host/grok-quota.js"
     },
     "./package.json": "./package.json"
   },

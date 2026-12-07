@@ -29,6 +29,7 @@ export type QuotaRefresherWarn = (message: string) => void;
  * 入参是 `fetchWeeklyQuota` 的 `QuotaReply`（自带 ok / snapshot / stale / error）：
  * - `ok:true` 且拿到 snapshot → `ok`，把「已用」换算成「剩余」；
  * - 没凭据 / 登录过期 → `no-credentials`（读不到 ≠ 余量为零）；
+ * - 形状认不出（周额度响应缺少…）→ `no-data`；
  * - `ok:false` 的其它失败（网络 / 超时 / 上游错误）→ `error`；
  * - `ok:false` 且无明确错误 → `no-data`。
  */
@@ -40,6 +41,10 @@ export declare function toQuotaSnapshot(raw: GrokQuotaFetchResult | null | undef
  * 把一份快照写进共享包。`home` 缺省走 `DSH_HOME`（本机 profile）。
  *
  * 永不 reject：调用点都是 fire-and-forget，写失败只返回结果对象。
+ *
+ * 直写路径（本函数）按共享包「瞬时态不覆盖上一次的好快照」规则保护：
+ * 本次是 no-data / error 时，磁盘上已有的快照原样保留；磁盘本来没有快照
+ * 时仍如实写一份（读不到 ≠ 零）。ok / no-credentials 稳定态照写。
  */
 export declare function writeGrokQuotaSnapshot(fields: GrokQuotaSnapshotFields, options?: {
     home?: string;
