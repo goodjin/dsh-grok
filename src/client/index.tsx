@@ -19,7 +19,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { ModelListCardView, namespacedAttrs } from '@goodjin2/dsh-model-settings-ui'
 import type { ModelRow } from '@goodjin2/dsh-model-settings-ui'
 import { NAMESPACE, fallbackT, zh, en } from './locales.ts'
-import { registerQuotaDock } from './quota-pill.tsx'
+import { GrokQuotaPills, registerQuotaDock } from './quota-pill.tsx'
 
 export const name = '@goodjin2/dsh-grok'
 
@@ -411,6 +411,7 @@ function GrokSettingsSection({ t }: GrokSettingsSectionProps) {
   return (
     <div data-grok-settings="root" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {accountView(account, loginBusy, checkBusy, () => { void login() }, () => { void checkAuth() })}
+      <GrokQuotaPills />
       {models !== undefined && checklistView(
         models, query,
         (v: string) => { setQuery(v) },
