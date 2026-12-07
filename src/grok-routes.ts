@@ -16,6 +16,7 @@ import { startDeviceLogin } from './grok/login.ts'
 import { currentSelection, clearCurrentSelection as resetSelection, saveSelection } from './grok/selection.ts'
 import { refreshGrokModels } from './grok/grok-model.ts'
 import { fetchWeeklyQuota } from './grok/quota.ts'
+import { startGrokQuotaRefresher, toQuotaSnapshot, writeGrokQuotaSnapshot } from './grok-quota-snapshot.ts'
 
 export const name = 'acp-grok-global-routes'
 export const inject = ['webServer', 'connection']
@@ -185,12 +186,18 @@ export function apply(ctx: RouteContext): void {
         // 兜底：任何异常都返回 JSON error，绝不留空响应体（否则客户端 r.json() 抛 Unexpected end of JSON input）。
         try {
           const reply = await fetchWeeklyQuota()
+          // 每次取数都写一份共享额度快照（fire-and-forget；写盘失败只落告警，不影响应答）。
+          // 四态在 toQuotaSnapshot 里如实表达：读不到绝不写成「余量为零」。
+          void writeGrokQuotaSnapshot(toQuotaSnapshot(reply))
           send(res, reply)
         } catch (err) {
           send(res, { ok: false, stale: false, error: `周额度读取失败：${err instanceof Error ? err.message : String(err)}` })
         }
       },
     })
+    // 5 分钟保温：卸载/停拍时由宿主调用 disposer，不会吊住进程。
+    const refresher = startGrokQuotaRefresher()
+    disposers.push(() => refresher.dispose())
     // 作用域被回收时摘掉这些路由
     return () => {
       for (const dispose of disposers.reverse()) {
