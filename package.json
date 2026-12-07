@@ -55,7 +55,8 @@
     "test": "vitest run",
     "build": "npm run build:host && npm run build:client",
     "build:host": "tsdown -c tsdown.host.config.ts",
-    "build:client": "tsc -p tsconfig.json && tsdown"
+    "build:client": "tsc -p tsconfig.json && tsdown",
+    "check:build": "node scripts/check-build-output.mjs"
   },
   "keywords": [
     "grok",
