@@ -242,6 +242,8 @@ export function checklistView(
   say: RuntimeT,
   levelPicker?: ModelLevelPickerProps,
   rowLevel?: (modelId: string) => ModelRowLevel,
+  /** 批量动作（全选 / 反选）：给了才画，缺省时元素树与改造前逐字相同。 */
+  batch?: { readonly onSelectAll: () => void; readonly onInvert: () => void },
 ) {
   const enabled = presetEnabled(list)
   const needle = query.trim().toLowerCase()
@@ -272,6 +274,28 @@ export function checklistView(
       customText={list.custom ? '当前用的是你自己勾的。' : undefined}
       defaultText={list.custom ? undefined : '当前用的是默认那一份。'}
       emptyText={say('modelChecklist.empty')}
+      /* 批量动作：全选 / 反选画在清单上方的工具栏里，排在「恢复默认」之前。
+         走 extraToolbarActions 而不是 onSelectAll：这样每颗按钮都带自己的 data-* 名字
+         （设置页脚本与测试按名字找），禁用条件也由本仓按「勾空会被宿主退回」来定。 */
+      extraToolbarActions={batch === undefined
+        ? []
+        : [
+            {
+              key: 'select-all',
+              label: say('modelChecklist.selectAll'),
+              onClick: batch.onSelectAll,
+              disabled: list.models.length === 0,
+              attr: 'data-grok-models-select-all',
+            },
+            {
+              key: 'invert',
+              label: say('modelChecklist.invert'),
+              onClick: batch.onInvert,
+              // 一个都没取消勾选时反选会把清单勾空——Grok 组挂零个模型等于把整组关掉，所以这里禁用。
+              disabled: list.models.length === 0 || list.selected.length >= list.models.length,
+              attr: 'data-grok-models-invert',
+            },
+          ]}
       onRestoreDefault={onRestoreDefault}
       restoreDefaultLabel={say('modelChecklist.restore')}
       beforeList={(
@@ -409,6 +433,29 @@ function GrokSettingsSection({ t }: GrokSettingsSectionProps) {
     })
   }, [])
 
+  // 全选：清单里全部勾上（落自定义勾选，与逐条勾等价）。
+  const selectAll = useCallback(() => {
+    setModels(prev => {
+      if (prev === undefined) return prev
+      const all = prev.models.map(m => m.id)
+      if (all.length === 0) return prev
+      void saveSelection(all).catch(() => undefined)
+      return { ...prev, selected: all, custom: true }
+    })
+  }, [])
+
+  // 反选：没勾的勾上、勾上的去掉；结果为空就不落地（零个模型等于把整组关掉）。
+  const invertSelection = useCallback(() => {
+    setModels(prev => {
+      if (prev === undefined) return prev
+      const current = new Set(prev.selected)
+      const next = prev.models.map(m => m.id).filter(id => !current.has(id))
+      if (next.length === 0) return prev
+      void saveSelection(next).catch(() => undefined)
+      return { ...prev, selected: next, custom: true }
+    })
+  }, [])
+
   /** 总闸：开 = 这一组在选择器里展示（落全量名单）；关 = 整组不展示（落显式空名单）。 */
   const toggleEnabled = useCallback((on: boolean) => {
     setModels(prev => {
@@ -436,6 +483,7 @@ function GrokSettingsSection({ t }: GrokSettingsSectionProps) {
         say,
         levels.picker,
         (modelId: string) => levels.row('acp:grok-global', modelId),
+        { onSelectAll: selectAll, onInvert: invertSelection },
       )}
     </div>
   )

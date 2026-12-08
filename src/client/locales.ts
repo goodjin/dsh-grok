@@ -9,6 +9,7 @@ export type ClientLocaleKey =
   | 'grok.account.signedIn' | 'grok.account.signedOut'
   | 'modelChecklist.title' | 'modelChecklist.search'
   | 'modelChecklist.summary' | 'modelChecklist.restore'
+  | 'modelChecklist.selectAll' | 'modelChecklist.invert'
   | 'modelChecklist.empty'
 
 export const NAMESPACE = 'acpGrokClient'
@@ -21,6 +22,8 @@ export const zh: Record<ClientLocaleKey, string> = {
   'modelChecklist.search': '搜模型名或 id',
   'modelChecklist.summary': '共 {total} 个模型，勾上的 {selected} 个会出现在模型选择器里。',
   'modelChecklist.restore': '恢复默认',
+  'modelChecklist.selectAll': '全选',
+  'modelChecklist.invert': '反选',
   'modelChecklist.empty': '没有匹配上的模型。',
 }
 
@@ -32,6 +35,8 @@ export const en: Record<ClientLocaleKey, string> = {
   'modelChecklist.search': 'Search by name or id',
   'modelChecklist.summary': '{total} models available; {selected} selected show up in the model picker.',
   'modelChecklist.restore': 'Restore defaults',
+  'modelChecklist.selectAll': 'Select all',
+  'modelChecklist.invert': 'Invert selection',
   'modelChecklist.empty': 'No model matches.',
 }
 
