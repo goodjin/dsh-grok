@@ -291,8 +291,8 @@ export function checklistView(
               key: 'invert',
               label: say('modelChecklist.invert'),
               onClick: batch.onInvert,
-              // 一个都没取消勾选时反选会把清单勾空——Grok 组挂零个模型等于把整组关掉，所以这里禁用。
-              disabled: list.models.length === 0 || list.selected.length >= list.models.length,
+              // 勾空是合法状态（空名单 = 这一组不在模型选择器里展示），所以不做「已全勾就禁用」的拦截。
+              disabled: list.models.length === 0,
               attr: 'data-grok-models-invert',
             },
           ]}
@@ -444,13 +444,12 @@ function GrokSettingsSection({ t }: GrokSettingsSectionProps) {
     })
   }, [])
 
-  // 反选：没勾的勾上、勾上的去掉；结果为空就不落地（零个模型等于把整组关掉）。
+  // 反选：没勾的勾上、勾上的去掉。结果为空也照样落地——空名单就是「这一组不展示」。
   const invertSelection = useCallback(() => {
     setModels(prev => {
       if (prev === undefined) return prev
       const current = new Set(prev.selected)
       const next = prev.models.map(m => m.id).filter(id => !current.has(id))
-      if (next.length === 0) return prev
       void saveSelection(next).catch(() => undefined)
       return { ...prev, selected: next, custom: true }
     })

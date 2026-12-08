@@ -277,9 +277,9 @@ describe('Grok 模型清单的批量按钮', () => {
     expect(onInvert).toHaveBeenCalledOnce()
   })
 
-  it('全部已勾时反选禁用，否则可点', () => {
+  it('全部已勾时反选照样可点（勾空 = 这一组不展示，是合法状态）', () => {
     const all = view(list({ selected: ['grok-4', 'grok-3'] }), { batch })
-    expect(byData(all.node, 'data-grok-models-invert', true)?.props['disabled']).toBe(true)
+    expect(byData(all.node, 'data-grok-models-invert', true)?.props['disabled']).toBe(false)
     const partial = view(list({ selected: ['grok-4'] }), { batch })
     expect(byData(partial.node, 'data-grok-models-invert', true)?.props['disabled']).toBe(false)
   })
