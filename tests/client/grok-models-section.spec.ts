@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { isValidElement } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { fallbackT } from '../../src/client/locales.ts'
-import { checklistView } from '../../src/client/index.tsx'
+import { checklistView, nextModelSelection } from '../../src/client/index.tsx'
 import type { ModelRowLevel, ModelLevelPickerProps } from '@goodjin2/dsh-model-settings-ui'
 
 // 设置页入口连带导入额度胶囊，胶囊依赖宿主原语包；该包在插件侧缺 clsx（宿主才带），
@@ -203,6 +203,24 @@ describe('Grok model checklist view', () => {
     const toggle = enable?.props['onChange'] as ((event: { target: { checked: boolean } }) => void) | undefined
     toggle?.({ target: { checked: false } })
     expect(handlers.onToggleEnabled).toHaveBeenCalledWith(false)
+  })
+
+  it('取消最后一条得到显式空名单（不再静默恢复成全选）', () => {
+    expect(nextModelSelection(['grok-4'], 'grok-4', false)).toEqual([])
+    expect(nextModelSelection(['grok-4', 'grok-3'], 'grok-4', false)).toEqual(['grok-3'])
+    expect(nextModelSelection([], 'grok-3', true)).toEqual(['grok-3'])
+  })
+
+  it('已全部不选（收起）时在设置页给出恢复提示', () => {
+    const withdrawn = view(list({ selected: [], custom: true }))
+    const hint = byData(withdrawn.node, 'data-grok-models-withdrawn', true)
+    expect(hint).toBeDefined()
+    expect(text(hint)).toContain('已全部不选（收起）')
+    expect(text(hint)).toContain('重新勾选任意一条即可恢复')
+
+    // 正常状态与「从未自定义」都不显示收起提示。
+    expect(byData(view(list()).node, 'data-grok-models-withdrawn', true)).toBeUndefined()
+    expect(byData(view(list({ selected: ['grok-4'], custom: true })).node, 'data-grok-models-withdrawn', true)).toBeUndefined()
   })
 
   it('disables every control while busy', () => {

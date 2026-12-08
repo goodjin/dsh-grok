@@ -10,7 +10,7 @@ export type ClientLocaleKey =
   | 'modelChecklist.title' | 'modelChecklist.search'
   | 'modelChecklist.summary' | 'modelChecklist.restore'
   | 'modelChecklist.selectAll' | 'modelChecklist.invert'
-  | 'modelChecklist.empty'
+  | 'modelChecklist.empty' | 'modelChecklist.withdrawn'
 
 export const NAMESPACE = 'acpGrokClient'
 
@@ -25,6 +25,7 @@ export const zh: Record<ClientLocaleKey, string> = {
   'modelChecklist.selectAll': '全选',
   'modelChecklist.invert': '反选',
   'modelChecklist.empty': '没有匹配上的模型。',
+  'modelChecklist.withdrawn': '已全部不选（收起）：这一组不会出现在模型选择器里，也不会接受新请求。重新勾选任意一条即可恢复。',
 }
 
 export const en: Record<ClientLocaleKey, string> = {
@@ -38,6 +39,7 @@ export const en: Record<ClientLocaleKey, string> = {
   'modelChecklist.selectAll': 'Select all',
   'modelChecklist.invert': 'Invert selection',
   'modelChecklist.empty': 'No model matches.',
+  'modelChecklist.withdrawn': 'All models unchecked (collapsed): this row will not appear in the model picker and will not accept new requests. Check any model to restore it.',
 }
 
 type Params = Readonly<Record<string, string | number>>

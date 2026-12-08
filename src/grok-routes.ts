@@ -14,6 +14,7 @@ import { loadCredential, refreshCredential } from './grok/auth.ts'
 import { loadCatalog } from './grok/catalog.ts'
 import { startDeviceLogin } from './grok/login.ts'
 import { currentSelection, clearCurrentSelection as resetSelection, saveSelection } from './grok/selection.ts'
+import { notifyGrokModelsUpdated, reconcileGrokRegistration } from './grok/registration.ts'
 import { refreshGrokModels } from './grok/grok-model.ts'
 import { fetchWeeklyQuota } from './grok/quota.ts'
 import { startGrokQuotaRefresher, toQuotaSnapshot, writeGrokQuotaSnapshot } from './grok-quota-snapshot.ts'
@@ -52,6 +53,36 @@ async function listedModels(): Promise<readonly { id: string; name: string; desc
     contextWindow: m.contextWindow,
     efforts: m.efforts,
   }))
+}
+
+/**
+ * 提交一次勾选：先落盘，再换内存快照，再同步运行时路由，最后刷新清单。
+ *
+ * 落盘失败不吞、也不回写全选自救：选择按用户意图进内存（门禁立刻拒绝、路由按它
+ * 撤掉），错误返回给设置页；磁盘还是旧的，重试一次这个请求就能同步回来。
+ * @param ids - 勾选的模型 id；`undefined` = 回到默认那一份。
+ * @returns 失败时的错误文案；成功是 `undefined`。
+ */
+async function commitSelection(ids: readonly string[] | undefined): Promise<string | undefined> {
+  let failure: string | undefined
+  try {
+    if (ids === undefined) await resetSelection()
+    else await saveSelection(ids)
+  } catch (error) {
+    failure = error instanceof Error ? error.message : String(error)
+  }
+  try {
+    reconcileGrokRegistration()
+  } catch (error) {
+    failure ??= error instanceof Error ? error.message : String(error)
+  }
+  try {
+    await refreshGrokModels()
+    notifyGrokModelsUpdated()
+  } catch {
+    // 清单这一轮刷新失败不影响选择与路由已经生效；下次刷新会再试。
+  }
+  return failure
 }
 
 /**
@@ -122,16 +153,22 @@ export function apply(ctx: RouteContext): void {
               } catch (err) {
                 console.warn('[dsh-grok] 刷新模型列表时凭据刷新失败:', err instanceof Error ? err.message : String(err))
               }
+              // 刷新只换清单，不改用户选择（也不反向清掉显式空名单）。
               await refreshGrokModels()
+              reconcileGrokRegistration()
+              notifyGrokModelsUpdated()
               const fresh = await listedModels()
               send(res, { ok: true, models: fresh, selected: currentSelection() ?? fresh.map(m => m.id), custom: currentSelection() !== undefined, default: fresh.map(m => m.id) })
               return
             }
-            // 空数组 = 一个都不选；没有 ids 字段 = 回到默认那一份
+            // 空数组 = 一个都不选（显式空名单 → 这一行从运行时路由撤掉）；
+            // 没有 ids 字段 = 回到默认那一份。
             const ids = body.ids
-            if (ids === undefined) await resetSelection()
-            else await saveSelection(ids)
-            void refreshGrokModels().catch(() => {})
+            const failure = await commitSelection(ids)
+            if (failure !== undefined) {
+              send(res, { ok: false, error: `保存勾选失败：${failure}` })
+              return
+            }
             send(res, { ok: true, selected: ids ?? all, custom: ids !== undefined })
             return
           }

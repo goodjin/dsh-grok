@@ -30,6 +30,13 @@ export type ModelRowAdapterOptions = {
   readonly collapseEfforts?: boolean | undefined
   /** 行声明的强度，在折叠不到强度时兜底；可带自定义显示名。 */
   readonly efforts?: readonly DeclaredEffort[] | undefined
+  /**
+   * 请求门禁：这一行被用户收起（显式空名单）时返回拒绝文案，放行返回 `undefined`。
+   * 文案用宿主原生措辞（`no adapter registered for provider "…"`），不做中文化。
+   * 判在 `prepareCall` 与 `stream` 开始处各一次：`prepareCall` 捕获不到「先预备、
+   * 后撤路由」的窗口，已发出的流不再回头检查（那会把半条回答掐断）。
+   */
+  readonly rowGate?: (() => string | undefined) | undefined
 }
 
 /** 宿主运行时消费的适配器面。 */
@@ -101,15 +108,23 @@ export function modelRowAdapter(options: ModelRowAdapterOptions): ModelRowAdapte
 
     // 原生循环每步都先过 llm.prepareCall() 才放行请求；运行时把这个无条件转给适配器。
     // 省掉它，会话里选了我们的模型、却还跑原生步的那一步会在进 stream 之前就 TypeError。
-    prepareCall: async (provider: string, model: string) => ({
-      model: await adapter.resolveModel(provider, model),
-      stream: (options: ModelTurnRequest) => adapter.stream(options),
-    }),
+    prepareCall: async (provider: string, model: string) => {
+      const blocked = deps.rowGate?.()
+      if (blocked !== undefined) throw new Error(blocked)
+      return {
+        model: await adapter.resolveModel(provider, model),
+        stream: (options: ModelTurnRequest) => adapter.stream(options),
+      }
+    },
 
     // 模型行作为模型应答：请求就在这里跑，工具调用也一并回到问它的循环。宿主把一次
     // 完整生成请求交给这里——它需要工具、系统文本、输出上限，因为它就是模型。
     stream: function stream(options: ModelTurnRequest): AsyncIterable<ModelStreamChunk> {
       return (async function* modelRequest(): AsyncIterable<ModelStreamChunk> {
+        // 预备这一步之后用户可能刚把这一组收起；已经发出的流不回头检查，
+        // 但新开始的流必须在这里再拒一次（只靠 prepareCall 会放行旧句柄）。
+        const blocked = deps.rowGate?.()
+        if (blocked !== undefined) throw new Error(blocked)
         const presetId = presetOfRoute(options.provider)
         if (presetId === undefined) {
           throw new Error(
