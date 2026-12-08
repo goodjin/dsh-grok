@@ -24,6 +24,17 @@ type ModelChecklistState = {
     readonly custom: boolean;
     readonly default?: readonly string[];
 };
+/**
+ * 逐条勾选后的下一个名单。
+ *
+ * 取消最后一条 = 显式空名单（这一组从运行时路由撤掉），不再静默恢复成全选：
+ * 用户不选就是不想用这一组。
+ * @param current - 当前勾选。
+ * @param id - 这一条模型。
+ * @param checked - 勾上还是取消。
+ * @returns 下一个名单（可以是 `[]`）。
+ */
+export declare function nextModelSelection(current: readonly string[], id: string, checked: boolean): readonly string[];
 /** 模型清单段（导出给测试直接断言元素树）。 */
 export declare function checklistView(list: ModelChecklistState, query: string, onQueryChange: (v: string) => void, onToggle: (id: string, checked: boolean) => void, onRestoreDefault: () => void, onRefresh: () => void, onToggleEnabled: (on: boolean) => void, busy: boolean, say: RuntimeT, levelPicker?: ModelLevelPickerProps, rowLevel?: (modelId: string) => ModelRowLevel, 
 /** 批量动作（全选 / 反选）：给了才画，缺省时元素树与改造前逐字相同。 */

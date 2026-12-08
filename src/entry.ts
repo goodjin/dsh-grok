@@ -12,7 +12,8 @@ import Schema from '@deepseek-ai/schemastery'
 import { modelRowAdapter, providerRoute, runtimeModels } from './modelkit/index.ts'
 import type { ReportedModel } from './modelkit/index.ts'
 import { grokModelStream, refreshGrokModels, registerGrokModelsPublisher } from './grok/grok-model.ts'
-import { loadSelection } from './grok/selection.ts'
+import { attachGrokRegistration, startGrokRegistration } from './grok/registration.ts'
+import { currentSelection, loadSelection } from './grok/selection.ts'
 import type { PresetConfig } from './registry.ts'
 
 export const name = '@goodjin2/dsh-grok'
@@ -71,9 +72,14 @@ export function apply(ctx: unknown, config: Config): void {
   // 会按新勾选重新发布——改动当场刷到选择器里（关了总开关 = 显式空名单 = 整组不发布）。
   registerGrokModelsPublisher((models) => { ledger.record(config.presetId, models) })
 
-  void loadSelection()
-    .then(() => refreshGrokModels())
-    .catch(() => {})
+  const route = providerRoute(config.presetId)
+  /** 这一行被用户收起时的请求门禁：用宿主自己的 NO_ADAPTER 措辞，不做中文化。 */
+  const withdrawnMessage = (): string | undefined => {
+    const selection = currentSelection()
+    return selection !== undefined && selection.length === 0
+      ? `no adapter registered for provider "${route}"`
+      : undefined
+  }
 
   const adapter = modelRowAdapter({
     presetId: config.presetId,
@@ -83,6 +89,7 @@ export function apply(ctx: unknown, config: Config): void {
     modelStream: grokModelStream(presets, { onRuntimeModels }),
     collapseEfforts: config.collapseEfforts,
     efforts: config.efforts,
+    rowGate: withdrawnMessage,
   })
 
   const registry = registryOf(ctx)
@@ -90,11 +97,46 @@ export function apply(ctx: unknown, config: Config): void {
     process.stderr.write(`[grok] no host model directory; the ${config.presetId} row is registered but invisible to the picker\n`)
     return
   }
-  registry.registerAdapter([providerRoute(config.presetId)], adapter)
+
+  // 运行时路由的生命周期交给注册控制：显式空名单 → replace([]) 撤掉，重新勾选 → 挂回来。
+  // 首次注册必须等读完勾选之后（首次即空就一个路由都不注册）。
+  attachGrokRegistration({
+    register: providers => registry.registerAdapter(providers, adapter) as GrokRouteHandle,
+    changed: () => { emitModelsUpdated(ctx, route) },
+  }, route)
+
+  void loadSelection()
+    // 顺序：先读勾选（含迁移）→ 再按勾选发布清单 → 最后决定首次注册；
+    // 注册后宿主拿到的目录就是过滤后的那一份。
+    .then(() => refreshGrokModels())
+    // 清单这一轮刷新失败不挡注册：勾选已经读到了，路由该挂就挂。
+    .catch(() => undefined)
+    .then(() => { startGrokRegistration() })
+    .catch((error: unknown) => {
+      // 重复注册（宿主不允许同一条路由两个适配器）之类只记一笔，不做成全行致命错误。
+      process.stderr.write(`[grok] cannot register ${route}: ${error instanceof Error ? error.message : String(error)}\n`)
+    })
+}
+
+/** 通知宿主目录重读这个 provider 的模型（非空清单变化时）。 */
+function emitModelsUpdated(ctx: unknown, provider: string): void {
+  if (typeof ctx !== 'object' || ctx === null) return
+  const emit = (ctx as { emit?: unknown }).emit
+  if (typeof emit !== 'function') return
+  try {
+    (emit as (event: string, ...args: unknown[]) => unknown).call(ctx, 'llm/models-updated', provider)
+  } catch {
+    // 目录通知失败不影响已经生效的选择与路由。
+  }
 }
 
 type RegistryLike = {
   registerAdapter(providers: string[], adapter: unknown): unknown
+}
+
+/** 宿主注册句柄的形状（`registerAdapter` 的返回值）。 */
+type GrokRouteHandle = {
+  replace(providers: string[]): void
 }
 
 function registryOf(ctx: unknown): RegistryLike | undefined {

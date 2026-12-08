@@ -32,6 +32,13 @@ export type ModelRowAdapterOptions = {
     readonly collapseEfforts?: boolean | undefined;
     /** 行声明的强度，在折叠不到强度时兜底；可带自定义显示名。 */
     readonly efforts?: readonly DeclaredEffort[] | undefined;
+    /**
+     * 请求门禁：这一行被用户收起（显式空名单）时返回拒绝文案，放行返回 `undefined`。
+     * 文案用宿主原生措辞（`no adapter registered for provider "…"`），不做中文化。
+     * 判在 `prepareCall` 与 `stream` 开始处各一次：`prepareCall` 捕获不到「先预备、
+     * 后撤路由」的窗口，已发出的流不再回头检查（那会把半条回答掐断）。
+     */
+    readonly rowGate?: (() => string | undefined) | undefined;
 };
 /** 宿主运行时消费的适配器面。 */
 export type ModelRowAdapterLike = {
