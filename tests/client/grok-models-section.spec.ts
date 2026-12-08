@@ -85,6 +85,8 @@ function view(
     busy?: boolean
     levelPicker?: ModelLevelPickerProps
     rowLevel?: (modelId: string) => ModelRowLevel
+    /** 批量动作（全选 / 反选）；不传 = 调用方没接，两个按钮都不该出现。 */
+    batch?: { readonly onSelectAll: () => void; readonly onInvert: () => void }
   } = {},
 ) {  const handlers = {
     onQueryChange: vi.fn(),
@@ -105,6 +107,7 @@ function view(
     fallbackT,
     overrides.levelPicker,
     overrides.rowLevel,
+    overrides.batch,
   )
   return { node, handlers }
 }
@@ -239,5 +242,51 @@ describe('Grok model checklist view', () => {
       rowLevel: () => ({ value: 'medium', source: 'default' }),
     })
     expect(elements(node).filter(element => element.type === 'select')).toHaveLength(0)
+  })
+})
+
+describe('Grok 模型清单的批量按钮', () => {
+  const batch = { onSelectAll: vi.fn(), onInvert: vi.fn() }
+
+  it('全选与反选画在工具栏里、文案与 data-* 名字对得上', () => {
+    const { node } = view(list(), { batch })
+    const all = byData(node, 'data-grok-models-select-all', true)
+    const invert = byData(node, 'data-grok-models-invert', true)
+    expect(all).toBeDefined()
+    expect(invert).toBeDefined()
+    expect(text(all)).toBe(fallbackT('modelChecklist.selectAll'))
+    expect(text(invert)).toBe(fallbackT('modelChecklist.invert'))
+  })
+
+  it('反选排在恢复默认之前（同一根工具栏，批量动作在前）', () => {
+    const { node } = view(list(), { batch })
+    const nodes = elements(node)
+    const invertAt = nodes.findIndex(element => element.props['data-grok-models-invert'] === true)
+    const restoreAt = nodes.findIndex(element => element.props['data-grok-models-restore'] === true)
+    expect(invertAt).toBeGreaterThan(-1)
+    expect(restoreAt).toBeGreaterThan(invertAt)
+  })
+
+  it('点击分别转给 onSelectAll / onInvert', () => {
+    const onSelectAll = vi.fn()
+    const onInvert = vi.fn()
+    const { node } = view(list(), { batch: { onSelectAll, onInvert } })
+    click(byData(node, 'data-grok-models-select-all', true) as ReactElement<ElementProps>)
+    click(byData(node, 'data-grok-models-invert', true) as ReactElement<ElementProps>)
+    expect(onSelectAll).toHaveBeenCalledOnce()
+    expect(onInvert).toHaveBeenCalledOnce()
+  })
+
+  it('全部已勾时反选禁用，否则可点', () => {
+    const all = view(list({ selected: ['grok-4', 'grok-3'] }), { batch })
+    expect(byData(all.node, 'data-grok-models-invert', true)?.props['disabled']).toBe(true)
+    const partial = view(list({ selected: ['grok-4'] }), { batch })
+    expect(byData(partial.node, 'data-grok-models-invert', true)?.props['disabled']).toBe(false)
+  })
+
+  it('没接批量动作时两颗按钮都不出现', () => {
+    const { node } = view()
+    expect(byData(node, 'data-grok-models-select-all', true)).toBeUndefined()
+    expect(byData(node, 'data-grok-models-invert', true)).toBeUndefined()
   })
 })
