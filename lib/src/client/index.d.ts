@@ -6,6 +6,7 @@
  * 设置段里有三件事：查授权状态、登录（设备码）、勾选要出现在选择器里的模型。
  * 勾选结果由宿主落盘（`${DSH_HOME}/grok/selection.json`），宿主发布清单时按它过滤。
  */
+import type { ModelRowLevel, ModelLevelPickerProps } from '@goodjin2/dsh-model-settings-ui';
 export declare const name = "@goodjin2/dsh-grok";
 export declare const inject: string[];
 type Log = (message: string) => void;
@@ -24,7 +25,7 @@ type ModelChecklistState = {
     readonly default?: readonly string[];
 };
 /** 模型清单段（导出给测试直接断言元素树）。 */
-export declare function checklistView(list: ModelChecklistState, query: string, onQueryChange: (v: string) => void, onToggle: (id: string, checked: boolean) => void, onRestoreDefault: () => void, onRefresh: () => void, onToggleEnabled: (on: boolean) => void, busy: boolean, say: RuntimeT): import("react").JSX.Element;
+export declare function checklistView(list: ModelChecklistState, query: string, onQueryChange: (v: string) => void, onToggle: (id: string, checked: boolean) => void, onRestoreDefault: () => void, onRefresh: () => void, onToggleEnabled: (on: boolean) => void, busy: boolean, say: RuntimeT, levelPicker?: ModelLevelPickerProps, rowLevel?: (modelId: string) => ModelRowLevel): import("react").JSX.Element;
 /**
  * Grok 浏览器侧 apply 入口。
  */

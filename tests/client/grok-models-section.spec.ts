@@ -3,6 +3,7 @@ import { isValidElement } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { fallbackT } from '../../src/client/locales.ts'
 import { checklistView } from '../../src/client/index.tsx'
+import type { ModelRowLevel, ModelLevelPickerProps } from '@goodjin2/dsh-model-settings-ui'
 
 // 设置页入口连带导入额度胶囊，胶囊依赖宿主原语包；该包在插件侧缺 clsx（宿主才带），
 // 与本次视图改造无关，这里把它替换成空实现，只测模型清单段。
@@ -82,9 +83,10 @@ function view(
   overrides: {
     query?: string
     busy?: boolean
+    levelPicker?: ModelLevelPickerProps
+    rowLevel?: (modelId: string) => ModelRowLevel
   } = {},
-) {
-  const handlers = {
+) {  const handlers = {
     onQueryChange: vi.fn(),
     onToggle: vi.fn(),
     onRestoreDefault: vi.fn(),
@@ -101,6 +103,8 @@ function view(
     handlers.onToggleEnabled,
     overrides.busy === true,
     fallbackT,
+    overrides.levelPicker,
+    overrides.rowLevel,
   )
   return { node, handlers }
 }
@@ -203,5 +207,37 @@ describe('Grok model checklist view', () => {
     expect(elements(node).filter(element => element.type === 'button').every(button => button.props['disabled'] === true)).toBe(true)
     expect(elements(node).filter(element => element.props['type'] === 'checkbox')
       .every(checkbox => checkbox.props['disabled'] === true)).toBe(true)
+  })
+
+  // --- 能力级别下拉（分工 C4：levelPicker + 行 level） ---
+
+  it('传了 levelPicker 与行 level：每行画下拉，aria-label 带模型名', () => {
+    const { node } = view(list(), {
+      levelPicker: { onChange: () => undefined },
+      rowLevel: (id: string) => ({ value: id === 'grok-4' ? 'high' : 'low', source: id === 'grok-4' ? 'explicit' : 'default' }),
+    })
+    const labels = elements(node)
+      .filter(element => typeof element.props['aria-label'] === 'string'
+        && (element.props['aria-label'] as string).startsWith('能力级别'))
+      .map(element => element.props['aria-label'])
+    expect(labels).toEqual(['能力级别（Grok 4）', '能力级别（Grok 3）'])
+  })
+
+  it('行 id 与模型声明 id 逐字一致（cordis.patch.yml 挂载行与 src/grok/catalog.ts 兜底清单同款）', () => {
+    const { node } = view(list(), {
+      levelPicker: { onChange: () => undefined },
+      rowLevel: (id: string) => ({ value: 'medium', source: 'default' }),
+    })
+    const ids = elements(node)
+      .filter(element => typeof element.props['data-grok-model-row'] === 'string')
+      .map(element => element.props['data-grok-model-row'])
+    expect(ids).toEqual(['grok-4', 'grok-3'])
+  })
+
+  it('router 未就绪（picker 为 undefined）：不画下拉，界面零变化', () => {
+    const { node } = view(list(), {
+      rowLevel: () => ({ value: 'medium', source: 'default' }),
+    })
+    expect(elements(node).filter(element => element.type === 'select')).toHaveLength(0)
   })
 })
