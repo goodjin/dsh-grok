@@ -6,7 +6,6 @@
  * 设置段里有三件事：查授权状态、登录（设备码）、勾选要出现在选择器里的模型。
  * 勾选结果由宿主落盘（`${DSH_HOME}/grok/selection.json`），宿主发布清单时按它过滤。
  */
-import type { ModelRowLevel, ModelLevelPickerProps } from '@goodjin2/dsh-model-settings-ui';
 export declare const name = "@goodjin2/dsh-grok";
 export declare const inject: string[];
 type Log = (message: string) => void;
@@ -36,7 +35,7 @@ type ModelChecklistState = {
  */
 export declare function nextModelSelection(current: readonly string[], id: string, checked: boolean): readonly string[];
 /** 模型清单段（导出给测试直接断言元素树）。 */
-export declare function checklistView(list: ModelChecklistState, query: string, onQueryChange: (v: string) => void, onToggle: (id: string, checked: boolean) => void, onRestoreDefault: () => void, onRefresh: () => void, onToggleEnabled: (on: boolean) => void, busy: boolean, say: RuntimeT, levelPicker?: ModelLevelPickerProps, rowLevel?: (modelId: string) => ModelRowLevel, 
+export declare function checklistView(list: ModelChecklistState, query: string, onQueryChange: (v: string) => void, onToggle: (id: string, checked: boolean) => void, onRestoreDefault: () => void, onRefresh: () => void, onToggleEnabled: (on: boolean) => void, busy: boolean, say: RuntimeT, 
 /** 批量动作（全选 / 反选）：给了才画，缺省时元素树与改造前逐字相同。 */
 batch?: {
     readonly onSelectAll: () => void;
