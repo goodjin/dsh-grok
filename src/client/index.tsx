@@ -17,9 +17,7 @@ import type { SlotCore, SlotMap } from '@deepseek-ai/dsh-client-ui-slots'
 import { useState, useEffect, useCallback } from 'react'
 
 import { ModelListCardView, namespacedAttrs } from '@goodjin2/dsh-model-settings-ui'
-import type { ModelRow, ModelRowLevel, ModelLevelPickerProps } from '@goodjin2/dsh-model-settings-ui'
-import { useModelLevels } from '@goodjin2/dsh-model-settings-ui'
-import type { ModelLevel } from '@goodjin2/dsh-model-settings-ui'
+import type { ModelRow } from '@goodjin2/dsh-model-settings-ui'
 import { NAMESPACE, fallbackT, zh, en } from './locales.ts'
 import { GrokQuotaPills, registerQuotaDock } from './quota-pill.tsx'
 
@@ -254,8 +252,6 @@ export function checklistView(
   onToggleEnabled: (on: boolean) => void,
   busy: boolean,
   say: RuntimeT,
-  levelPicker?: ModelLevelPickerProps,
-  rowLevel?: (modelId: string) => ModelRowLevel,
   /** 批量动作（全选 / 反选）：给了才画，缺省时元素树与改造前逐字相同。 */
   batch?: { readonly onSelectAll: () => void; readonly onInvert: () => void },
 ) {
@@ -276,11 +272,7 @@ export function checklistView(
       query={query}
       onQueryChange={onQueryChange}
       searchLabel={say('modelChecklist.search')}
-      models={visible.map(model => ({
-        ...toModelRow(model),
-        // 能力级别：调用方给了 levelPicker 才挂；行 id 与模型声明 id 逐字一致。
-        ...(levelPicker === undefined || rowLevel === undefined ? {} : { level: rowLevel(model.id) }),
-      }))}
+      models={visible.map(model => toModelRow(model))}
       selected={list.selected}
       busy={busy}
       onToggle={onToggle}
@@ -332,7 +324,6 @@ export function checklistView(
         </div>
       )}
       attrs={GROK_MODEL_ATTRS}
-      {...(levelPicker === undefined ? {} : { levelPicker })}
     />
   )
 }
@@ -351,8 +342,6 @@ function GrokSettingsSection({ t }: GrokSettingsSectionProps) {
   const [loginBusy, setLoginBusy] = useState(false)
   const [checkBusy, setCheckBusy] = useState(false)
   const [modelsBusy, setModelsBusy] = useState(false)
-  // 能力级别：router 未就绪时 picker 为 undefined → 行不画下拉、界面零变化。
-  const levels = useModelLevels({ provider: 'acp:grok-global' })
 
   const checkAuth = useCallback(async () => {
     setCheckBusy(true)
@@ -378,8 +367,6 @@ function GrokSettingsSection({ t }: GrokSettingsSectionProps) {
     try {
       await requestRefresh()
       setModels(await readModels())
-      // 刷新模型列表成功后顺手重拉一次能力级别快照（跨页面一致性靠重拉取）。
-      levels.refresh()
     } catch {
       // 刷不动就还是原来那份
     } finally {
@@ -491,8 +478,6 @@ function GrokSettingsSection({ t }: GrokSettingsSectionProps) {
         (on: boolean) => { toggleEnabled(on) },
         modelsBusy,
         say,
-        levels.picker,
-        (modelId: string) => levels.row('acp:grok-global', modelId),
         { onSelectAll: selectAll, onInvert: invertSelection },
       )}
     </div>
