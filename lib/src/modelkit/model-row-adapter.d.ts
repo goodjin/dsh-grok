@@ -9,6 +9,14 @@
 import type { CatalogModel, ModelStreamChunk, ModelTurnRequest } from './types.ts';
 import { type DeclaredEffort } from './efforts.ts';
 import type { ReportedModel } from './runtime-models.ts';
+/** 适配器拿到的一条模型：声明清单或运行时清单里的形状。 */
+export type ModelRowSource = {
+    readonly id: string;
+    readonly name: string;
+    readonly description?: string;
+    readonly contextWindow?: number;
+    readonly efforts?: readonly string[];
+};
 /** 造一个模型行适配器需要的输入。 */
 export type ModelRowAdapterOptions = {
     /** 这一行的 id。 */
@@ -32,6 +40,12 @@ export type ModelRowAdapterOptions = {
     readonly collapseEfforts?: boolean | undefined;
     /** 行声明的强度，在折叠不到强度时兜底；可带自定义显示名。 */
     readonly efforts?: readonly DeclaredEffort[] | undefined;
+    /**
+     * 按用户勾选过滤清单，只作用于 `listModels`（选择器看到的那份）；`resolveModel` 不过它，
+     * 老会话里没勾的模型照常解析。收到的是这一行最终的清单来源（运行时清单，或没有运行时
+     * 清单时退回的声明清单），返回要发布的那几条。它抛错时按「没勾过」处理，发布全量。
+     */
+    readonly selectModels?: ((presetId: string, models: readonly ModelRowSource[]) => readonly ModelRowSource[]) | undefined;
     /**
      * 请求门禁：这一行被用户收起（显式空名单）时返回拒绝文案，放行返回 `undefined`。
      * 文案用宿主原生措辞（`no adapter registered for provider "…"`），不做中文化。
