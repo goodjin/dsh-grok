@@ -13,7 +13,7 @@ import { modelRowAdapter, providerRoute, runtimeModels } from './modelkit/index.
 import type { ReportedModel } from './modelkit/index.ts'
 import { grokModelStream, refreshGrokModels, registerGrokModelsPublisher } from './grok/grok-model.ts'
 import { attachGrokRegistration, startGrokRegistration } from './grok/registration.ts'
-import { currentSelection, loadSelection } from './grok/selection.ts'
+import { applySelection, currentSelection, loadSelection } from './grok/selection.ts'
 import type { PresetConfig } from './registry.ts'
 
 export const name = '@goodjin2/dsh-grok'
@@ -87,6 +87,9 @@ export function apply(ctx: unknown, config: Config): void {
     declaredModels: config.models ?? [],
     runtimeModelsOf: (presetId: string): readonly ReportedModel[] | undefined => ledger.modelsOf(presetId),
     modelStream: grokModelStream(presets, { onRuntimeModels }),
+    // 选择器看到的清单按勾选过滤。运行时清单写进记录时已经滤过一次，这里再滤一次是
+    // 为了兜住记录为空、退回声明清单的那条路；没勾的模型仍能被会话解析。
+    selectModels: (_presetId: string, models) => applySelection(models, currentSelection()),
     collapseEfforts: config.collapseEfforts,
     efforts: config.efforts,
     rowGate: withdrawnMessage,
