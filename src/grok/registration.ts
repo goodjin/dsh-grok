@@ -1,9 +1,10 @@
 /**
  * Grok 这一行在运行时模型路由里的注册生命周期。
  *
- * 用户把这一组模型全部取消（显式空名单）时，这一行主动把自己这个 provider
- * 从运行时路由里撤掉——用注册句柄 `replace([])` 原子清空，而不是发布一个零模型的
- * provider 让宿主去表现。重新勾任意一条，再 `replace([route])` 挂回来。
+ * 用户把这一组模型全部取消、或把整组从选择器隐藏（勾选进 hidden）时，这一行主动把
+ * 自己这个 provider 从运行时路由里撤掉——用注册句柄 `replace([])` 原子清空，而不是
+ * 发布一个零模型的 provider 让宿主去表现。重新勾任意一条或打开显示，再
+ * `replace([route])` 挂回来。
  *
  * 首次注册必须等启动读完勾选之后：首次即空 → 一个路由都不注册（宿主也不允许
  * 首次 `registerAdapter([])`）。
@@ -14,7 +15,7 @@
  * 勾选，注册那一半看不到，运行时路由永远不同步。
  */
 
-import { currentSelection } from './selection.ts'
+import { visibleSelection } from './selection.ts'
 
 /** 宿主注册句柄：`replace` 原子换掉这个适配器占用的路由集合。 */
 export type GrokRouteHandle = {
@@ -67,12 +68,12 @@ export function startGrokRegistration(): void {
 /**
  * 按当前勾选同步运行时路由。
  *
- * - `undefined`（从未设置）/ 非空名单 → 挂上（首次走 register，之后只在需要时 replace）；
- * - 显式 `[]` → 撤掉（`replace([])`）；从未注册过则什么都不做。
+ * - `undefined`（从未设置）/ 有可见模型 → 挂上（首次走 register，之后只在需要时 replace）；
+ * - 可见名单为空（显式 `[]`，或勾选全被隐藏）→ 撤掉（`replace([])`）；从未注册过则什么都不做。
  */
 export function reconcileGrokRegistration(): void {
   if (!ready || host === undefined || route === undefined) return
-  const selection = currentSelection()
+  const selection = visibleSelection()
   const visible = selection === undefined || selection.length > 0
   if (visible) {
     if (handle === undefined) {
@@ -97,7 +98,7 @@ export function reconcileGrokRegistration(): void {
 /** 清单变了（非空时）：通知宿主目录重读这个 provider 的模型。 */
 export function notifyGrokModelsUpdated(): void {
   if (!ready || host === undefined) return
-  const selection = currentSelection()
+  const selection = visibleSelection()
   if (selection !== undefined && selection.length === 0) return
   host.changed()
 }

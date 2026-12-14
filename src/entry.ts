@@ -13,7 +13,7 @@ import { modelRowAdapter, providerRoute, runtimeModels } from './modelkit/index.
 import type { ReportedModel } from './modelkit/index.ts'
 import { grokModelStream, refreshGrokModels, registerGrokModelsPublisher } from './grok/grok-model.ts'
 import { attachGrokRegistration, startGrokRegistration } from './grok/registration.ts'
-import { applySelection, currentSelection, loadSelection } from './grok/selection.ts'
+import { applySelection, loadSelection, visibleSelection } from './grok/selection.ts'
 import type { PresetConfig } from './registry.ts'
 
 export const name = '@goodjin2/dsh-grok'
@@ -69,13 +69,14 @@ export function apply(ctx: unknown, config: Config): void {
     ledger.record(presetId, models)
   }
   // 运行时账本接成清单发布口：设置里改完勾选/关了总开关后，路由调 refreshGrokModels()
-  // 会按新勾选重新发布——改动当场刷到选择器里（关了总开关 = 显式空名单 = 整组不发布）。
+  // 会按新勾选重新发布——改动当场刷到选择器里（关了总开关 = 勾选进隐藏集合 = 整组不发布）。
   registerGrokModelsPublisher((models) => { ledger.record(config.presetId, models) })
 
   const route = providerRoute(config.presetId)
   /** 这一行被用户收起时的请求门禁：用宿主自己的 NO_ADAPTER 措辞，不做中文化。 */
   const withdrawnMessage = (): string | undefined => {
-    const selection = currentSelection()
+    // 勾选去掉隐藏之后没有可见模型 = 这一行被收起（显式不选 / 关掉了显示开关）。
+    const selection = visibleSelection()
     return selection !== undefined && selection.length === 0
       ? `no adapter registered for provider "${route}"`
       : undefined
@@ -89,7 +90,7 @@ export function apply(ctx: unknown, config: Config): void {
     modelStream: grokModelStream(presets, { onRuntimeModels }),
     // 选择器看到的清单按勾选过滤。运行时清单写进记录时已经滤过一次，这里再滤一次是
     // 为了兜住记录为空、退回声明清单的那条路；没勾的模型仍能被会话解析。
-    selectModels: (_presetId: string, models) => applySelection(models, currentSelection()),
+    selectModels: (_presetId: string, models) => applySelection(models),
     collapseEfforts: config.collapseEfforts,
     efforts: config.efforts,
     rowGate: withdrawnMessage,
@@ -101,7 +102,7 @@ export function apply(ctx: unknown, config: Config): void {
     return
   }
 
-  // 运行时路由的生命周期交给注册控制：显式空名单 → replace([]) 撤掉，重新勾选 → 挂回来。
+  // 运行时路由的生命周期交给注册控制：没有可见模型 → replace([]) 撤掉，重新勾选/打开显示 → 挂回来。
   // 首次注册必须等读完勾选之后（首次即空就一个路由都不注册）。
   attachGrokRegistration({
     register: providers => registry.registerAdapter(providers, adapter) as GrokRouteHandle,

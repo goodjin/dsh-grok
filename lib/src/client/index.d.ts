@@ -19,14 +19,17 @@ type ListedModel = {
 };
 type ModelChecklistState = {
     readonly models: readonly ListedModel[];
+    /** 勾了的模型（关掉显示也不会清掉）。 */
     readonly selected: readonly string[];
+    /** 勾了但这些被从选择器里隐藏；空集合 = 全部显示。 */
+    readonly hidden: readonly string[];
     readonly custom: boolean;
     readonly default?: readonly string[];
 };
 /**
  * 逐条勾选后的下一个名单。
  *
- * 取消最后一条 = 显式空名单（这一组从运行时路由撤掉），不再静默恢复成全选：
+ * 取消最后一条 = 显式空名单（没有可见模型，这一组从运行时路由撤掉），不再静默恢复成全选：
  * 用户不选就是不想用这一组。
  * @param current - 当前勾选。
  * @param id - 这一条模型。

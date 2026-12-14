@@ -60,6 +60,7 @@ type Checklist = {
     readonly contextWindow?: number
   }[]
   readonly selected: readonly string[]
+  readonly hidden: readonly string[]
   readonly custom: boolean
   readonly default?: readonly string[]
 }
@@ -71,6 +72,7 @@ function list(overrides: Partial<Checklist> = {}): Checklist {
       { id: 'grok-3', name: 'Grok 3' },
     ],
     selected: ['grok-4'],
+    hidden: [],
     custom: false,
     default: ['grok-4', 'grok-3'],
     ...overrides,
@@ -207,7 +209,7 @@ describe('Grok model checklist view', () => {
   })
 
   it('已全部不选（收起）时在设置页给出恢复提示', () => {
-    const withdrawn = view(list({ selected: [], custom: true }))
+    const withdrawn = view(list({ selected: [], hidden: [], custom: true }))
     const hint = byData(withdrawn.node, 'data-grok-models-withdrawn', true)
     expect(hint).toBeDefined()
     expect(text(hint)).toContain('已全部不选（收起）')
@@ -216,6 +218,23 @@ describe('Grok model checklist view', () => {
     // 正常状态与「从未自定义」都不显示收起提示。
     expect(byData(view(list()).node, 'data-grok-models-withdrawn', true)).toBeUndefined()
     expect(byData(view(list({ selected: ['grok-4'], custom: true })).node, 'data-grok-models-withdrawn', true)).toBeUndefined()
+  })
+
+  it('总开关从隐藏集合派生：关了显示时勾选还在、开关是关的、提示「已隐藏」', () => {
+    // 关掉显示：勾选原样保留（selected 非空），但都在 hidden 里 → 开关是关的。
+    const hidden = view(list({ selected: ['grok-4'], hidden: ['grok-4'], custom: true }))
+    expect(byData(hidden.node, 'data-grok-models-enable', true)?.props['checked']).toBe(false)
+    const hiddenHint = byData(hidden.node, 'data-grok-models-hidden', true)
+    expect(hiddenHint).toBeDefined()
+    expect(text(hiddenHint)).toContain('已从模型选择器隐藏')
+    expect(text(hiddenHint)).toContain('原来的勾选都保留着')
+    // 这不是「全部不选」，不该出现收起提示。
+    expect(byData(hidden.node, 'data-grok-models-withdrawn', true)).toBeUndefined()
+
+    // 反过来：勾选空了但没隐藏 → 开关仍是开的（开关不再从 selected.length 派生）。
+    const empty = view(list({ selected: [], hidden: [], custom: true }))
+    expect(byData(empty.node, 'data-grok-models-enable', true)?.props['checked']).toBe(true)
+    expect(byData(empty.node, 'data-grok-models-hidden', true)).toBeUndefined()
   })
 
   it('disables every control while busy', () => {

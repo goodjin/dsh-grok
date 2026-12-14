@@ -12,7 +12,7 @@ import { GROK_RESPONSES_URL, buildHeaders } from './endpoints.ts'
 import { buildResponsesBody } from './request.ts'
 import { parseResponsesStream, GrokStreamError } from './stream.ts'
 import { loadCatalog } from './catalog.ts'
-import { currentSelection, applySelection } from './selection.ts'
+import { applySelection } from './selection.ts'
 import type { ReportedModel } from '../modelkit/index.ts'
 
 /** 运行时清单写进目录账本时用的形状。 */
@@ -46,8 +46,8 @@ export function registerGrokModelsPublisher(
 /**
  * 重新加载模型清单并按勾选过滤、发布到运行时账本。
  *
- * 发布的是用户勾过的那几个：设置里勾了什么、关了「在模型选择器里显示 Grok」
- * （落显式空名单）整组就从选择器消失。没有登记发布口时只刷新内存，不发布。
+ * 发布的是用户勾过、且没被隐藏的那几个：设置里勾了什么、关了「在模型选择器里显示
+ * Grok」（勾选进 hidden）整组就从选择器消失。没有登记发布口时只刷新内存，不发布。
  */
 export async function refreshGrokModels(): Promise<void> {
   const catalog = await loadCatalog()
@@ -83,7 +83,7 @@ export function grokModelStream(
           ...(m.contextWindow === undefined ? {} : { contextWindow: m.contextWindow }),
           ...(m.efforts === undefined ? {} : { efforts: m.efforts }),
         }))
-        // 发布前按勾选过滤：关了「在模型选择器里显示 Grok」（显式空名单）就整组不发布。
+        // 发布前按勾选过滤：关了「在模型选择器里显示 Grok」（勾选进 hidden）就整组不发布。
         options.onRuntimeModels!(presetId, applySelection(reported))
       }).catch(() => {})
     }

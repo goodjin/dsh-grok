@@ -13,7 +13,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { loadCredential, refreshCredential } from './grok/auth.ts'
 import { loadCatalog } from './grok/catalog.ts'
 import { startDeviceLogin } from './grok/login.ts'
-import { currentSelection, clearCurrentSelection as resetSelection, saveSelection } from './grok/selection.ts'
+import { currentHidden, currentSelection, clearCurrentSelection as resetSelection, saveSelection } from './grok/selection.ts'
 import { notifyGrokModelsUpdated, reconcileGrokRegistration } from './grok/registration.ts'
 import { refreshGrokModels } from './grok/grok-model.ts'
 import { fetchWeeklyQuota } from './grok/quota.ts'
@@ -61,13 +61,17 @@ async function listedModels(): Promise<readonly { id: string; name: string; desc
  * 落盘失败不吞、也不回写全选自救：选择按用户意图进内存（门禁立刻拒绝、路由按它
  * 撤掉），错误返回给设置页；磁盘还是旧的，重试一次这个请求就能同步回来。
  * @param ids - 勾选的模型 id；`undefined` = 回到默认那一份。
+ * @param hidden - 隐藏集合；`undefined` = 普通勾选，保留当前隐藏状态。
  * @returns 失败时的错误文案；成功是 `undefined`。
  */
-async function commitSelection(ids: readonly string[] | undefined): Promise<string | undefined> {
+async function commitSelection(
+  ids: readonly string[] | undefined,
+  hidden?: readonly string[],
+): Promise<string | undefined> {
   let failure: string | undefined
   try {
     if (ids === undefined) await resetSelection()
-    else await saveSelection(ids)
+    else await saveSelection(ids, hidden)
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error)
   }
@@ -158,18 +162,22 @@ export function apply(ctx: RouteContext): void {
               reconcileGrokRegistration()
               notifyGrokModelsUpdated()
               const fresh = await listedModels()
-              send(res, { ok: true, models: fresh, selected: currentSelection() ?? fresh.map(m => m.id), custom: currentSelection() !== undefined, default: fresh.map(m => m.id) })
+              send(res, { ok: true, models: fresh, selected: currentSelection() ?? fresh.map(m => m.id), custom: currentSelection() !== undefined, hidden: currentHidden(), default: fresh.map(m => m.id) })
               return
             }
-            // 空数组 = 一个都不选（显式空名单 → 这一行从运行时路由撤掉）；
-            // 没有 ids 字段 = 回到默认那一份。
+            // visible 三态：false = 只把这份勾选加进 hidden（ids 原样保留）；
+            // true = 清掉 hidden、恢复显示；没有 visible = 普通勾选，保留当前隐藏状态。
+            // 没有 ids 字段 = 回到默认那一份（隐藏状态一并清掉）。
             const ids = body.ids
-            const failure = await commitSelection(ids)
+            const hidden = ids === undefined || body.visible === undefined
+              ? undefined
+              : body.visible ? [] : ids
+            const failure = await commitSelection(ids, hidden)
             if (failure !== undefined) {
               send(res, { ok: false, error: `保存勾选失败：${failure}` })
               return
             }
-            send(res, { ok: true, selected: ids ?? all, custom: ids !== undefined })
+            send(res, { ok: true, selected: ids ?? all, custom: ids !== undefined, hidden: currentHidden() })
             return
           }
 
@@ -180,6 +188,7 @@ export function apply(ctx: RouteContext): void {
             models,
             selected: stored ?? all,
             custom: stored !== undefined,
+            hidden: currentHidden(),
             default: all,
           })
         } catch {
@@ -246,9 +255,10 @@ export function apply(ctx: RouteContext): void {
 
 /**
  * 读请求体。
- * 三种意思：`ids` 数组 = 勾成这些；`action: 'refresh'` = 重读目录；都没有 = 回默认。
+ * 三种意思：`ids` 数组 = 勾成这些（可带 `visible` 三态）；`action: 'refresh'` = 重读目录；
+ * 都没有 = 回默认。
  */
-async function readBody(req: IncomingMessage): Promise<{ ids?: string[]; action?: string }> {
+async function readBody(req: IncomingMessage): Promise<{ ids?: string[]; visible?: boolean; action?: string }> {
   const chunks: Buffer[] = []
   for await (const chunk of req) chunks.push(Buffer.from(chunk as Uint8Array))
   const text = Buffer.concat(chunks).toString('utf8')
@@ -256,12 +266,17 @@ async function readBody(req: IncomingMessage): Promise<{ ids?: string[]; action?
   try {
     const parsed: unknown = JSON.parse(text)
     if (typeof parsed !== 'object' || parsed === null) return {}
-    const record = parsed as { ids?: unknown; action?: unknown }
+    const record = parsed as { ids?: unknown; visible?: unknown; action?: unknown }
     const action = typeof record.action === 'string' ? record.action : undefined
+    const visible = typeof record.visible === 'boolean' ? record.visible : undefined
     const ids = Array.isArray(record.ids)
       ? record.ids.filter((id): id is string => typeof id === 'string' && id !== '')
       : undefined
-    return { ...(ids === undefined ? {} : { ids }), ...(action === undefined ? {} : { action }) }
+    return {
+      ...(ids === undefined ? {} : { ids }),
+      ...(visible === undefined ? {} : { visible }),
+      ...(action === undefined ? {} : { action }),
+    }
   } catch {
     return {}
   }

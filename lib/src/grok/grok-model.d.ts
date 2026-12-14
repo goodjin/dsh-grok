@@ -20,8 +20,8 @@ export declare function registerGrokModelsPublisher(publish: (models: readonly R
 /**
  * 重新加载模型清单并按勾选过滤、发布到运行时账本。
  *
- * 发布的是用户勾过的那几个：设置里勾了什么、关了「在模型选择器里显示 Grok」
- * （落显式空名单）整组就从选择器消失。没有登记发布口时只刷新内存，不发布。
+ * 发布的是用户勾过、且没被隐藏的那几个：设置里勾了什么、关了「在模型选择器里显示
+ * Grok」（勾选进 hidden）整组就从选择器消失。没有登记发布口时只刷新内存，不发布。
  */
 export declare function refreshGrokModels(): Promise<void>;
 /**

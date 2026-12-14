@@ -81,7 +81,10 @@ type ListedModel = {
 
 type ModelChecklistState = {
   readonly models: readonly ListedModel[]
+  /** 勾了的模型（关掉显示也不会清掉）。 */
   readonly selected: readonly string[]
+  /** 勾了但这些被从选择器里隐藏；空集合 = 全部显示。 */
+  readonly hidden: readonly string[]
   readonly custom: boolean
   readonly default?: readonly string[]
 }
@@ -125,7 +128,7 @@ async function readSession(): Promise<AccountState> {
 }
 
 async function readModels(): Promise<ModelChecklistState> {
-  const res = await readJson<{ models?: unknown; selected?: unknown; custom?: unknown; default?: unknown }>(MODELS_URL)
+  const res = await readJson<{ models?: unknown; selected?: unknown; hidden?: unknown; custom?: unknown; default?: unknown }>(MODELS_URL)
   const models: ListedModel[] = Array.isArray(res.models)
     ? res.models.map((m: Record<string, unknown>) => ({
         id: String(m['id'] ?? ''),
@@ -142,6 +145,9 @@ async function readModels(): Promise<ModelChecklistState> {
   return {
     models,
     selected,
+    hidden: Array.isArray(res.hidden)
+      ? (res.hidden as unknown[]).filter((id): id is string => typeof id === 'string')
+      : [],
     custom: res.custom === true,
     default: Array.isArray(res.default)
       ? (res.default as unknown[]).filter((id): id is string => typeof id === 'string')
@@ -149,13 +155,27 @@ async function readModels(): Promise<ModelChecklistState> {
   }
 }
 
-async function saveSelection(ids: readonly string[]): Promise<void> {
+/**
+ * 保存勾选。`visible` 三态：`false` = 只把这些 id 加进隐藏集合（勾选原样保留）；
+ * `true` = 清掉隐藏集合、恢复显示；缺省 = 普通勾选，不动显示开关。
+ */
+async function saveSelection(ids: readonly string[], visible?: boolean): Promise<void> {
   const res = await fetch(MODELS_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ids: [...ids] }),
+    body: JSON.stringify({ ids: [...ids], ...(visible === undefined ? {} : { visible }) }),
   })
   if (!res.ok) throw new Error(`保存勾选失败（${res.status}）`)
+}
+
+/** 回到默认那一份（勾选与隐藏状态一并清掉）。 */
+async function resetSelection(): Promise<void> {
+  const res = await fetch(MODELS_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  })
+  if (!res.ok) throw new Error(`恢复默认失败（${res.status}）`)
 }
 
 /** 让宿主重读模型目录并重新发布——清单变了当场刷到选择器里。 */
@@ -202,15 +222,15 @@ function accountView(state: AccountState, loginBusy: boolean, checkBusy: boolean
   )
 }
 
-/** 这一组此刻是否「开着」（关 = 显式空名单 = 整组从选择器消失）。 */
+/** 这一组此刻是否「开着」（关 = 勾选进了隐藏集合 = 整组从选择器消失）。 */
 function presetEnabled(list: ModelChecklistState): boolean {
-  return !(list.custom && list.selected.length === 0)
+  return list.hidden.length === 0
 }
 
 /**
  * 逐条勾选后的下一个名单。
  *
- * 取消最后一条 = 显式空名单（这一组从运行时路由撤掉），不再静默恢复成全选：
+ * 取消最后一条 = 显式空名单（没有可见模型，这一组从运行时路由撤掉），不再静默恢复成全选：
  * 用户不选就是不想用这一组。
  * @param current - 当前勾选。
  * @param id - 这一条模型。
@@ -317,6 +337,11 @@ export function checklistView(
             <span>在模型选择器里显示 Grok</span>
           </label>
           {!enabled && (
+            <div data-grok-models-hidden={true} style={{ color: 'var(--dsh-text-secondary, #666)', fontSize: '0.9em' }}>
+              {say('modelChecklist.hidden')}
+            </div>
+          )}
+          {enabled && list.custom && list.selected.length === 0 && (
             <div data-grok-models-withdrawn={true} style={{ color: 'var(--dsh-text-secondary, #666)', fontSize: '0.9em' }}>
               {say('modelChecklist.withdrawn')}
             </div>
@@ -422,9 +447,18 @@ function GrokSettingsSection({ t }: GrokSettingsSectionProps) {
    * 保存一次勾选：成功才把界面改成新状态；写失败不谎报成功，重新从宿主读回
    * （宿主按用户意图保持门禁拒绝，返回的仍是生效状态）。
    */
-  const persistSelection = useCallback((next: readonly string[], custom: boolean): void => {
-    void saveSelection(next).then(
-      () => { setModels(prev => prev === undefined ? prev : { ...prev, selected: next, custom }) },
+  const persistSelection = useCallback((next: readonly string[], custom: boolean, visible?: boolean): void => {
+    void saveSelection(next, visible).then(
+      () => {
+        setModels(prev => {
+          if (prev === undefined) return prev
+          // 隐藏集合跟着这次保存走：关 = 这份勾选全进 hidden；开 = 清空；没带 visible = 保留仍在勾选里的。
+          const hidden = visible === undefined
+            ? prev.hidden.filter(id => next.includes(id))
+            : visible ? [] : [...next]
+          return { ...prev, selected: next, hidden, custom }
+        })
+      },
       () => { void reloadModels() },
     )
   }, [reloadModels])
@@ -432,36 +466,42 @@ function GrokSettingsSection({ t }: GrokSettingsSectionProps) {
   const toggle = useCallback((id: string, checked: boolean) => {
     const prev = models
     if (prev === undefined) return
-    // 取消最后一条是合法状态（空名单 = 这一组从运行时路由撤掉），不再拦。
-    persistSelection(nextModelSelection(prev.selected, id, checked), true)
+    // 取消最后一条是合法状态（没有可见模型 = 这一组从运行时路由撤掉），不再拦。
+    // 整组被隐藏时逐条勾选保持隐藏，免得新勾的模型绕过开关露出来。
+    persistSelection(nextModelSelection(prev.selected, id, checked), true, prev.hidden.length > 0 ? false : undefined)
   }, [models, persistSelection])
 
   const restoreDefault = useCallback(() => {
-    const prev = models
-    if (prev === undefined) return
-    persistSelection(prev.default ?? [], false)
-  }, [models, persistSelection])
+    void resetSelection().then(
+      () => { void reloadModels() },
+      () => { void reloadModels() },
+    )
+  }, [reloadModels])
 
-  // 全选：清单里全部勾上（落自定义勾选，与逐条勾等价）。
+  // 全选：清单里全部勾上（落自定义勾选，与逐条勾等价）；整组隐藏时保持隐藏。
   const selectAll = useCallback(() => {
     const prev = models
     if (prev === undefined || prev.models.length === 0) return
-    persistSelection(prev.models.map(m => m.id), true)
+    persistSelection(prev.models.map(m => m.id), true, prev.hidden.length > 0 ? false : undefined)
   }, [models, persistSelection])
 
-  // 反选：没勾的勾上、勾上的去掉。结果为空也照样落地——空名单就是「这一组不展示」。
+  // 反选：没勾的勾上、勾上的去掉。结果为空也照样落地——没有可见模型就是「这一组不展示」。
   const invertSelection = useCallback(() => {
     const prev = models
     if (prev === undefined) return
     const current = new Set(prev.selected)
-    persistSelection(prev.models.map(m => m.id).filter(id => !current.has(id)), true)
+    const next = prev.models.map(m => m.id).filter(id => !current.has(id))
+    persistSelection(next, true, prev.hidden.length > 0 ? false : undefined)
   }, [models, persistSelection])
 
-  /** 总闸：开 = 这一组在选择器里展示（落全量名单）；关 = 整组不展示（落显式空名单）。 */
+  /**
+   * 总闸：开 = 隐藏集合清空、原勾选恢复显示；关 = 当前勾选进隐藏集合、`ids` 原样保留
+   * （重新打开时原来勾的那些还在）。
+   */
   const toggleEnabled = useCallback((on: boolean) => {
     const prev = models
     if (prev === undefined) return
-    persistSelection(on ? prev.models.map(m => m.id) : [], true)
+    persistSelection(prev.selected, prev.custom, on)
     void refreshModels().catch(() => undefined)
   }, [models, persistSelection, refreshModels])
 
