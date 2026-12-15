@@ -28,7 +28,7 @@ type RouteContext = {
     register: (route: {
       kind: 'exact'
       path: string
-      handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+      handler: (req: IncomingMessage, res: ServerResponse, peer?: unknown) => void | Promise<void>
     }) => (() => void) | void
   }
   connection: {
@@ -110,8 +110,8 @@ export function apply(ctx: RouteContext): void {
     register({
       kind: 'exact',
       path: '/acp-grok-global/session',
-      async handler(req, res) {
-        const admission = connection.admit(req)
+      async handler(req, res, peer) {
+        const admission = peer !== undefined ? { peer } : connection.admit(req)
         if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
         if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); send(res, { ok: false, error: '方法不支持，仅支持 GET' }); return }
         try {
@@ -136,8 +136,8 @@ export function apply(ctx: RouteContext): void {
     register({
       kind: 'exact',
       path: '/acp-grok-global/models',
-      async handler(req, res) {
-        const admission = connection.admit(req)
+      async handler(req, res, peer) {
+        const admission = peer !== undefined ? { peer } : connection.admit(req)
         if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
         if (req.method !== 'GET' && req.method !== 'POST') { res.writeHead(405, { Allow: 'GET, POST' }); send(res, { ok: false, error: '方法不支持，仅支持 GET/POST' }); return }
         try {
@@ -201,11 +201,11 @@ export function apply(ctx: RouteContext): void {
     register({
       kind: 'exact',
       path: '/acp-grok-global/login',
-      async handler(req, res) {
+      async handler(req, res, peer) {
         // 最外层兜底：admit / method 判断 / send 任一环节抛异常都必须返回可解析 JSON，
         // 绝不让宿主 webServer 兜底成 400 空体（否则客户端 r.json() 炸）。
         try {
-          const admission = connection.admit(req)
+          const admission = peer !== undefined ? { peer } : connection.admit(req)
           if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
           if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); send(res, { ok: false, error: '方法不支持，仅支持 POST' }); return }
           const { verificationUri, userCode, intervalMs, expiresMs, waitUntilDone } = await startDeviceLogin()
@@ -224,8 +224,8 @@ export function apply(ctx: RouteContext): void {
     register({
       kind: 'exact',
       path: '/acp-grok-global/quota',
-      async handler(req, res) {
-        const admission = connection.admit(req)
+      async handler(req, res, peer) {
+        const admission = peer !== undefined ? { peer } : connection.admit(req)
         if ('rejection' in admission) { res.writeHead(admission.rejection); send(res, { ok: false, error: '未授权' }); return }
         if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); send(res, { ok: false, error: '方法不支持，仅支持 GET' }); return }
         // 按需拉官方周额度接口（内部带缓存与退避）；未登录/失败不返回伪造数字。
