@@ -17,7 +17,7 @@ type RouteContext = {
         register: (route: {
             kind: 'exact';
             path: string;
-            handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
+            handler: (req: IncomingMessage, res: ServerResponse, peer?: unknown) => void | Promise<void>;
         }) => (() => void) | void;
     };
     connection: {
