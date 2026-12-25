@@ -24,7 +24,11 @@ export type GrokQuotaPeriod = {
 
 /** 官方周额度快照。 */
 export type GrokQuotaSnapshot = {
-  /** 周额度已用百分比（0-100，官方口径）。 */
+  /**
+   * 周额度已用百分比（0-100，官方口径）。
+   * 上游在本周 0 用量时不返回该字段（实测：新周期内 config 只有周期与余额字段，
+   * 产生用量后它随 productUsage 一起出现）；`parseWeeklyQuota` 缺省按 0 处理。
+   */
   creditUsagePercent: number
   /** 当前用量周期。 */
   period: GrokQuotaPeriod
@@ -66,8 +70,12 @@ function isNonEmptyString(value: unknown): value is string {
 
 /**
  * 解析 format=credits 响应体为周额度快照。
- * 缺关键字段（creditUsagePercent / currentPeriod.type / start / end）抛错——宁缺毋滥，
+ * 缺关键字段（currentPeriod.type / start / end）抛错——宁缺毋滥，
  * 避免胶囊把残缺数据当官方数字显示。
+ *
+ * `creditUsagePercent` 缺失不算缺字段：上游在本周 0 用量时不返回它（新周期里
+ * config 只有周期与余额字段，产生用量后它随 productUsage 一起回来）。周期字段
+ * 齐全时按 0% 已用处理（剩余 100%）；字段存在但不是 0-100 的有限数字仍抛错。
  */
 export function parseWeeklyQuota(raw: unknown): GrokQuotaSnapshot {
   if (typeof raw !== 'object' || raw === null) throw new Error('周额度响应不是 JSON 对象')
@@ -75,13 +83,15 @@ export function parseWeeklyQuota(raw: unknown): GrokQuotaSnapshot {
   if (typeof config !== 'object' || config === null) throw new Error('周额度响应缺少 config')
   const period = config.currentPeriod
   if (typeof period !== 'object' || period === null) throw new Error('周额度响应缺少 config.currentPeriod')
-  const percent = config.creditUsagePercent
-  if (!isFiniteNumber(percent)) throw new Error('周额度响应缺少 config.creditUsagePercent')
-  if (percent < 0 || percent > 100) throw new Error(`周额度响应 config.creditUsagePercent 越界（应为 0-100，实际 ${percent}）`)
   if (!isNonEmptyString(period.type)) throw new Error('周额度响应缺少 config.currentPeriod.type')
   if (period.type !== 'USAGE_PERIOD_TYPE_WEEKLY') throw new Error(`周额度响应周期类型非周（${period.type}），拒绝展示`)
   if (!isNonEmptyString(period.start)) throw new Error('周额度响应缺少 config.currentPeriod.start')
   if (!isNonEmptyString(period.end)) throw new Error('周额度响应缺少 config.currentPeriod.end')
+  const percentRaw = config.creditUsagePercent
+  // 字段整个缺席 = 本周 0 用量（上游省略）；存在但不是数字 = 形状认不出，照旧抛错。
+  const percent = percentRaw === undefined ? 0 : percentRaw
+  if (!isFiniteNumber(percent)) throw new Error(`周额度响应 config.creditUsagePercent 不是数字（实际 ${typeof percentRaw}）`)
+  if (percent < 0 || percent > 100) throw new Error(`周额度响应 config.creditUsagePercent 越界（应为 0-100，实际 ${percent}）`)
   const snapshot: GrokQuotaSnapshot = {
     creditUsagePercent: percent,
     period: { type: period.type, start: period.start, end: period.end },

@@ -48,6 +48,17 @@ describe('toQuotaSnapshot：已用 → 剩余换算', () => {
     expect(snapshot.windows![0]!.remainingFraction).toBeCloseTo(0.6)
   })
 
+  it('本周 0 用量（creditUsagePercent 0）→ 剩余 100%，不是 no-data', () => {
+    const snapshot = toQuotaSnapshot(okReply({
+      creditUsagePercent: 0,
+      period: { type: 'USAGE_PERIOD_TYPE_WEEKLY', start: '2026-12-24T01:25:52.116718+00:00', end: '2026-12-31T01:25:52.116718+00:00' },
+    }))
+    expect(snapshot.state).toBe('ok')
+    expect(snapshot.windows).toHaveLength(1)
+    expect(snapshot.windows![0]!.remainingFraction).toBe(1)
+    expect(snapshot.windows![0]!.resetAt).toBe(Date.parse('2026-12-31T01:25:52.116718+00:00'))
+  })
+
   it('resetAt 取 period.end ISO → Date.parse 毫秒', () => {
     const end = '2026-12-08T00:00:00Z'
     const snapshot = toQuotaSnapshot(okReply({
