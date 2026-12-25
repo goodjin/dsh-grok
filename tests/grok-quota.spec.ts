@@ -62,9 +62,35 @@ describe('parseWeeklyQuota', () => {
     expect(snapshot.onDemandUsed).toBeUndefined()
   })
 
-  it('缺关键字段时抛清晰错误', () => {
-    expect(() => parseWeeklyQuota({ config: { currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY', start: 'a', end: 'b' } } }))
+  it('本周 0 用量时上游省略 creditUsagePercent → 按已用 0% 处理，不报缺字段', () => {
+    // 实测响应形状（2026-12-25 新周期 0 用量）：config 里只有周期与余额字段，没有 creditUsagePercent。
+    const snapshot = parseWeeklyQuota({
+      config: {
+        currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY', start: '2026-12-24T01:25:52.116718+00:00', end: '2026-12-31T01:25:52.116718+00:00' },
+        onDemandCap: { val: 0 },
+        onDemandUsed: { val: 0 },
+        isUnifiedBillingUser: true,
+        prepaidBalance: { val: 0 },
+      },
+    })
+    expect(snapshot.creditUsagePercent).toBe(0)
+    expect(snapshot.period).toEqual({
+      type: 'USAGE_PERIOD_TYPE_WEEKLY',
+      start: '2026-12-24T01:25:52.116718+00:00',
+      end: '2026-12-31T01:25:52.116718+00:00',
+    })
+  })
+
+  it('creditUsagePercent 存在但不是数字 → 仍抛错（坏形状不按 0 处理）', () => {
+    expect(() => parseWeeklyQuota({ config: { creditUsagePercent: '1', currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY', start: 'a', end: 'b' } } }))
       .toThrowError(/creditUsagePercent/)
+    expect(() => parseWeeklyQuota({ config: { creditUsagePercent: null, currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY', start: 'a', end: 'b' } } }))
+      .toThrowError(/creditUsagePercent/)
+  })
+
+  it('缺关键字段时抛清晰错误', () => {
+    expect(() => parseWeeklyQuota({ config: { currentPeriod: { start: 'a', end: 'b' } } }))
+      .toThrowError(/currentPeriod.type/)
     expect(() => parseWeeklyQuota({ config: { creditUsagePercent: 1, currentPeriod: { start: 'a', end: 'b' } } }))
       .toThrowError(/currentPeriod.type/)
     expect(() => parseWeeklyQuota({ config: { creditUsagePercent: 1, currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY', end: 'b' } } }))
@@ -134,14 +160,25 @@ describe('fetchWeeklyQuota', () => {
     expect(reply.error).toBeTruthy()
   })
 
-  it('缺字段（creditUsagePercent 缺失）→ ok:false', async () => {
+  it('本周 0 用量（上游省略 creditUsagePercent）→ ok:true、已用 0%', async () => {
     const { deps } = makeDeps({
       loadCredential: async () => CREDENTIAL,
       fetchImpl: async () => Response.json({ config: { currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY', start: 'a', end: 'b' } } }),
     })
     const reply = await fetchWeeklyQuota(deps)
+    expect(reply.ok).toBe(true)
+    expect(reply.stale).toBe(false)
+    expect(reply.snapshot?.creditUsagePercent).toBe(0)
+  })
+
+  it('缺周期字段（currentPeriod.end 缺失）→ ok:false', async () => {
+    const { deps } = makeDeps({
+      loadCredential: async () => CREDENTIAL,
+      fetchImpl: async () => Response.json({ config: { creditUsagePercent: 1, currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY', start: 'a' } } }),
+    })
+    const reply = await fetchWeeklyQuota(deps)
     expect(reply.ok).toBe(false)
-    expect(reply.error).toMatch(/creditUsagePercent/)
+    expect(reply.error).toMatch(/currentPeriod\.end/)
   })
 
   it('成功 → 快照 + stale:false，请求带 Bearer 与 credits URL', async () => {
