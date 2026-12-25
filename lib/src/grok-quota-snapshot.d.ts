@@ -7,6 +7,8 @@
  * 换算方向（与最终版额度换算表一致）：周窗「已用」方向——
  * `remainingFraction = 1 - creditUsagePercent/100`；`resetAt` 取
  * `currentPeriod.end`（ISO 8601）`Date.parse()` 转 epoch 毫秒。
+ * 上游在本周 0 用量时省略 `creditUsagePercent`，`parseWeeklyQuota` 已按 0 处理，
+ * 所以这里拿到的 0 是「本周已用 0%」→ 剩余 100%，不是「读不到」。
  * 只写周窗、**不写 balance**（它的 onDemand/prepaid 是货币最小单位，不符合
  * 契约的 credit 口径）。
  *

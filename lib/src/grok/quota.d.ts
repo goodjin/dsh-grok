@@ -20,7 +20,11 @@ export type GrokQuotaPeriod = {
 };
 /** 官方周额度快照。 */
 export type GrokQuotaSnapshot = {
-    /** 周额度已用百分比（0-100，官方口径）。 */
+    /**
+     * 周额度已用百分比（0-100，官方口径）。
+     * 上游在本周 0 用量时不返回该字段（实测：新周期内 config 只有周期与余额字段，
+     * 产生用量后它随 productUsage 一起出现）；`parseWeeklyQuota` 缺省按 0 处理。
+     */
     creditUsagePercent: number;
     /** 当前用量周期。 */
     period: GrokQuotaPeriod;
@@ -51,8 +55,12 @@ export type QuotaReply = {
 };
 /**
  * 解析 format=credits 响应体为周额度快照。
- * 缺关键字段（creditUsagePercent / currentPeriod.type / start / end）抛错——宁缺毋滥，
+ * 缺关键字段（currentPeriod.type / start / end）抛错——宁缺毋滥，
  * 避免胶囊把残缺数据当官方数字显示。
+ *
+ * `creditUsagePercent` 缺失不算缺字段：上游在本周 0 用量时不返回它（新周期里
+ * config 只有周期与余额字段，产生用量后它随 productUsage 一起回来）。周期字段
+ * 齐全时按 0% 已用处理（剩余 100%）；字段存在但不是 0-100 的有限数字仍抛错。
  */
 export declare function parseWeeklyQuota(raw: unknown): GrokQuotaSnapshot;
 /** 把周期起止格式化成本地时区字符串（title 用）。 */
